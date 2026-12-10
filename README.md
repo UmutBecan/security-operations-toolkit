@@ -49,7 +49,7 @@ npx --yes github:UmutBecan/security-operations-toolkit#v1.1.0 all example.com
 
 Output below was captured on 2026-11-17 with Node.js v26.13.0 by running `node bin/secops.mjs all <domain>`
 from the v1.1.0 source tree (exit code `0` for both). Certificate day counts and live DNS/HTTP data change over time.
-The `#v1.1.0` form works once that tag is published to GitHub.
+The latest release is v1.2.0 (see [CHANGELOG](CHANGELOG.md)); pin it the same way with `#v1.2.0`.
 
 `example.com`:
 
