@@ -163,6 +163,8 @@ Run it on a schedule in CI: [examples/github-actions/domain-check.yml](examples/
 
 ## New customer or project: two commands
 
+![Flow: secops init creates domains.txt and a weekly workflow; secops run checks every domain and saves reports/latest.html plus a dated JSON; the next run lists what was fixed, what is new and what is still open; the weekly schedule repeats it.](docs/flow.svg)
+
 ```
 secops init     # creates domains.txt and a weekly workflow
 secops run      # checks the domains, saves reports/latest.html and a dated JSON, shows what changed since last time
