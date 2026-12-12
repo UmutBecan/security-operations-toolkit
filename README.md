@@ -11,6 +11,8 @@ Built for operations teams who want a quick, scriptable answer to
 *"is anything obviously wrong with this domain?"*, with a clear reason and a
 remediation hint for every finding.
 
+**In plain words.** This is a command that looks at a domain name from the outside, the way anyone on the internet could, and tells you whether its email protection, website certificate and security headers look right. It changes nothing and needs no password. Each problem it finds comes with a reason and a suggested fix.
+
 **Run it now — no install, no dependencies (Node.js 20+):**
 
 ```bash
