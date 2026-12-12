@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+### Added (new engagement in two commands)
+- `secops init` writes `domains.txt` and a weekly GitHub Actions workflow; it never overwrites existing files.
+- `secops run` checks every domain in `domains.txt`, saves a dated JSON report, `latest.html` and `latest.sarif` under `reports/`, and compares with the previous run (fixed, new, still open). `--no-fail` keeps the exit code at 0 for scheduled jobs.
+- `--format html`: a single-file report with no script and no external resource, status shown by symbol and word as well as colour, text colours chosen for AAA contrast.
+
+### Added
+
+- **`dns` check:** name server redundancy (at least two), CAA presence (RFC 8659) and forward-confirmed reverse DNS of
+  the MX hosts (up to five). Public DNS only. A missing CAA is `info`, not a failure.
+- **`disclosure` check:** `/.well-known/security.txt` (RFC 9116): present, has a Contact, has a valid and future
+  Expires, served as `text/plain`. One read-only HTTPS GET. A missing file is `info`.
+- **`secops compare <older.json> <newer.json>`:** remediation tracking between two `--json` reports (single domain or
+  `--file` batch): what was fixed, what is new, what is still open. A finding is identified by domain, rule id and key,
+  so a reworded title does not look new. Exit `2` only when a new `fail` or `error` appeared.
+- Provider detection for default DKIM selectors now also reads the SPF `include:` terms, because a mail security
+  gateway in front of the mailbox hides the provider in MX. A hybrid domain checks every provider it uses; Yandex 360 added.
+- **Simple form:** `secops example.com` and `secops --file list.txt` run every check; the explicit
+  `secops <mail|tls|headers|all> ...` form is unchanged.
+- **Bulk-sender readiness:** a plain `READY` / `NOT READY` / `CANNOT TELL` answer at the end of a single-domain text
+  report and as `bulkSenderReadiness` in `--json` (additive, only when the mail check ran). It covers SPF, DKIM and
+  DMARC only and lists what it does not check (alignment, volume, complaint rate, unsubscribe, reverse DNS).
+- **Provider default DKIM selectors:** when no `--dkim-selector` is given and the MX host is Microsoft 365 or Google
+  Workspace, the provider's default selectors are checked and reported with the new id `dkim/provider-selectors`.
+  A selector that is absent is an `info` finding and `CANNOT TELL` in the readiness answer, never a failure.
+
 ## v1.2.0 — 2026-11-17
 
 Pipeline release: many domains in one run, SARIF for GitHub code scanning, a management report, and the

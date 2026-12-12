@@ -96,7 +96,8 @@ as missing. With `--dkim-selector s1,s2` (at most 10, each a valid DNS label seq
 
 | Rule id | Rule | Status | Reference |
 |---|---|---|---|
-| `dkim/not-evaluated` | No selector given | info | |
+| `dkim/not-evaluated` | No selector given and the MX host is not a known provider | info | |
+| `dkim/provider-selectors` | MX host is Microsoft 365 or Google Workspace; its default selectors were checked | info | A selector that is not found is then reported as info, not warn |
 | `dkim/selector-not-found` | No DKIM record at that selector. States that other selectors may still exist | warn | RFC 6376 §3.6.2 |
 | `dkim/multiple-records` | Several key records at one selector; the first is evaluated | info | |
 | `dkim/invalid-key` | `p=` absent, not valid base64, or not a parseable RSA key / 32-byte Ed25519 key | fail | RFC 6376 §3.6.1 |
@@ -140,3 +141,40 @@ Fetches `https://<domain>/` (following redirects) and evaluates the final respon
 | `headers/response`, `headers/hsts-ok`, `headers/csp-ok`, `headers/nosniff-ok`, `headers/framing-ok`, `headers/referrer-ok` | Informational / passing results | info / pass |
 
 **Limitation:** CSP is checked for presence only; its policy strength is not graded.
+
+## dns
+
+Public DNS only; nothing is sent to the domain's servers except ordinary resolver queries.
+
+| id | Meaning | Status |
+|---|---|---|
+| `dns/ns-ok` | Two or more distinct name servers | pass |
+| `dns/ns-single` | Fewer than two name servers (RFC 2182 section 5) | warn |
+| `dns/caa-present` | A CAA record restricts which certificate authorities may issue (RFC 8659) | pass |
+| `dns/caa-missing` | No CAA record, so any authority may issue | info |
+| `dns/mx-ptr-ok` | An MX host's address has a PTR name that resolves back to it | pass |
+| `dns/mx-ptr-missing` | An MX host's address has no reverse DNS | warn |
+| `dns/mx-ptr-mismatch` | The PTR name does not resolve back to the address | warn |
+| `dns/*-lookup-error` | The DNS query failed | error |
+
+At most five MX hosts are checked. This covers the servers that receive mail for the domain, not the addresses that send it.
+
+## disclosure
+
+One read-only `GET https://<domain>/.well-known/security.txt` (RFC 9116).
+
+| id | Meaning | Status |
+|---|---|---|
+| `disclosure/ok` | Contact present and Expires in the future | pass |
+| `disclosure/missing` | No file, or the server returned an HTML page instead | info |
+| `disclosure/no-contact` | No `Contact:` field | warn |
+| `disclosure/no-expires` | No valid `Expires:` field | warn |
+| `disclosure/expired` | `Expires:` is in the past | warn |
+| `disclosure/content-type` | Not served as `text/plain` | info |
+| `disclosure/request-error` | The HTTPS request failed | error |
+
+## compare
+
+`secops compare <older.json> <newer.json>` reads two `--json` reports and lists the findings (status warn, fail or error)
+that were fixed, are new, or are still open. A finding is identified by domain, rule id and key. Exit `0`, or `2` when a
+new `fail` or `error` appeared; invalid input exits `1`.
