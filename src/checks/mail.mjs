@@ -251,18 +251,34 @@ export function evaluateMx(mxRecords, addresses = { a: [], aaaa: [] }) {
 }
 
 // Default DKIM selectors that mail providers use for the domains they host. A selector cannot be discovered from
-// DNS, but the MX host tells us which provider hosts the mail, and those providers document their default names.
-// This is a convention, not proof: a domain can sign with other selectors, so a miss is a warning, never a claim.
+// DNS, but two public signals tell us who hosts the mail: the MX host, and the "include:" terms in the SPF record.
+// The SPF signal matters because many domains put a mail security gateway in front of their mailbox provider, so
+// the MX names the gateway and says nothing about Microsoft 365 or Google Workspace behind it, while SPF still
+// lists the provider that actually sends. Both signals are a convention, not proof: a domain can sign with other
+// selectors, so a miss is reported as information, never as a failure.
 const PROVIDERS = [
-  { name: 'Microsoft 365', mx: /\.mail\.protection\.outlook\.com\.?$/i, selectors: ['selector1', 'selector2'] },
-  { name: 'Google Workspace', mx: /(^|\.)(aspmx\.l\.google\.com|googlemail\.com|google\.com)\.?$/i, selectors: ['google'] },
+  { name: 'Microsoft 365', mx: /\.mail\.protection\.outlook\.com\.?$/i, spf: /(^|\s)include:spf\.protection\.outlook\.com(\s|$)/i, selectors: ['selector1', 'selector2'] },
+  { name: 'Google Workspace', mx: /(^|\.)(aspmx\.l\.google\.com|googlemail\.com|google\.com)\.?$/i, spf: /(^|\s)include:_spf\.google\.com(\s|$)/i, selectors: ['google'] },
+  { name: 'Yandex 360', mx: /(^|\.)mx\.yandex\.(net|ru|com)\.?$/i, spf: /(^|\s)include:_spf\.yandex\.(net|ru|com)(\s|$)/i, selectors: ['mail'] },
 ];
 
-export function providerSelectors(mxHosts) {
+// mxHosts: exchange names; spfRecord: the v=spf1 text or ''. Returns null, or every provider seen with the
+// signals that showed it ("MX" and/or "SPF"). A hybrid domain lists several providers, and all are checked.
+export function providerSelectors(mxHosts, spfRecord = '') {
+  const found = [];
   for (const p of PROVIDERS) {
-    if (mxHosts.some((h) => p.mx.test(h))) return { provider: p.name, selectors: p.selectors };
+    const via = [];
+    if (mxHosts.some((h) => p.mx.test(h))) via.push('MX');
+    if (p.spf.test(spfRecord)) via.push('SPF');
+    if (via.length > 0) found.push({ provider: p.name, selectors: p.selectors, via });
   }
-  return null;
+  if (found.length === 0) return null;
+  return {
+    found,
+    provider: found.map((f) => f.provider).join(' + '),
+    selectors: [...new Set(found.flatMap((f) => f.selectors))],
+    via: [...new Set(found.flatMap((f) => f.via))],
+  };
 }
 
 // Without --dkim-selector DKIM is reported as "not evaluated", never as missing: a selector cannot be
@@ -282,7 +298,12 @@ export async function checkMail(domain, { dkimSelectors = [], deps = {} } = {}) 
     mxHosts = records.map((r) => r.exchange).filter(Boolean);
     return evaluateMx(records, records.length === 0 ? await d.lookupAddresses(domain) : undefined);
   });
-  const auto = dkimSelectors.length === 0 ? providerSelectors(mxHosts) : null;
+  // Only needed to recognise the provider; a failed lookup here is reported by the SPF section below.
+  let spfRecord = '';
+  if (dkimSelectors.length === 0) {
+    try { spfRecord = (await d.lookupTxt(domain)).find((r) => /^v=spf1(\s|$)/i.test(r.trim())) || ''; } catch { /* reported by the spf section */ }
+  }
+  const auto = dkimSelectors.length === 0 ? providerSelectors(mxHosts, spfRecord) : null;
   const selectors = auto ? auto.selectors : dkimSelectors;
   const parts = await Promise.all([
     section('spf', async () => evaluateSpf(await d.lookupTxt(domain))),
@@ -296,7 +317,7 @@ export async function checkMail(domain, { dkimSelectors = [], deps = {} } = {}) 
       ? [dkimNotEvaluated()]
       : Promise.all(selectors.map((sel) => section('dkim', async () => evaluateDkim(sel, domain, await d.lookupTxt(`${sel}._domainkey.${domain}`)))))
         .then((r) => (auto
-          ? [finding('dkim', 'info', `Mail is hosted at ${auto.provider} (from MX); checked its default DKIM selector(s): ${auto.selectors.join(', ')}`, {
+          ? [finding('dkim', 'info', `Mail is hosted at ${auto.provider} (seen in ${auto.via.join(' and ')}); checked its default DKIM selector(s): ${auto.selectors.join(', ')}`, {
             id: 'dkim/provider-selectors',
             detail: 'Providers publish DKIM under well-known selector names. This is a convention, not proof: pass --dkim-selector to check the selectors you actually use.',
           }), ...r.flat().map((x) => (x.id === 'dkim/selector-not-found' ? { ...x, status: 'info' } : x))]

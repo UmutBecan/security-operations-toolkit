@@ -61,6 +61,23 @@ test('providerSelectors: Microsoft 365 and Google Workspace MX hosts, nothing el
   assert.equal(providerSelectors(['evilgoogle.com']), null);
 });
 
+test('providerSelectors: a mail gateway in front hides the provider in MX, but SPF still names it', () => {
+  const r = providerSelectors(['gw1.example-gateway.net'], 'v=spf1 include:spf.protection.outlook.com ip4:192.0.2.0/24 -all');
+  assert.equal(r.provider, 'Microsoft 365');
+  assert.deepEqual(r.via, ['SPF']);
+  assert.deepEqual(r.selectors, ['selector1', 'selector2']);
+  assert.equal(providerSelectors(['gw1.example-gateway.net'], 'v=spf1 ip4:192.0.2.0/24 -all'), null);
+  assert.equal(providerSelectors(['gw.example.net'], 'v=spf1 include:spf.protection.outlook.com.evil.test -all'), null);
+});
+
+test('providerSelectors: a hybrid domain checks every provider it uses', () => {
+  const r = providerSelectors(['aspmx.l.google.com'], 'v=spf1 include:_spf.google.com include:spf.protection.outlook.com ~all');
+  assert.deepEqual(r.found.map((f) => f.provider).sort(), ['Google Workspace', 'Microsoft 365']);
+  assert.deepEqual([...r.selectors].sort(), ['google', 'selector1', 'selector2']);
+  assert.deepEqual(r.found.find((f) => f.provider === 'Google Workspace').via, ['MX', 'SPF']);
+  assert.equal(providerSelectors(['mx.yandex.net'], '').selectors[0], 'mail');
+});
+
 function fakeDns(txt, mx) {
   const asked = [];
   return {
@@ -90,6 +107,16 @@ test('checkMail: a Microsoft 365 MX makes the default selectors get checked, and
   assert.ok(ids.includes('dkim/selector-not-found'), 'selector2 is not published in this fixture');
   assert.equal(fs.find((x) => x.id === 'dkim/selector-not-found').status, 'info', 'a guessed selector that is absent is not a warning');
   assert.ok(!ids.includes('dkim/not-evaluated'));
+});
+
+test('checkMail: a gateway MX with an Office 365 SPF include still gets the provider selectors', async () => {
+  const { deps, asked } = fakeDns(
+    { 'example.com': ['v=spf1 include:spf.protection.outlook.com -all'] },
+    [{ priority: 10, exchange: 'gw1.example-gateway.net' }],
+  );
+  const fs = await checkMail('example.com', { deps });
+  assert.ok(asked.includes('selector1._domainkey.example.com'));
+  assert.match(fs.find((x) => x.id === 'dkim/provider-selectors').title, /Microsoft 365 \(seen in SPF\)/);
 });
 
 test('checkMail: explicit selectors win over the provider guess', async () => {
