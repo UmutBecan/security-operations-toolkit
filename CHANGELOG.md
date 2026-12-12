@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added (new engagement in two commands)
+- `secops init` writes `domains.txt` and a weekly GitHub Actions workflow; it never overwrites existing files.
+- `secops run` checks every domain in `domains.txt`, saves a dated JSON report, `latest.html` and `latest.sarif` under `reports/`, and compares with the previous run (fixed, new, still open). `--no-fail` keeps the exit code at 0 for scheduled jobs.
+- `--format html`: a single-file report with no script and no external resource, status shown by symbol and word as well as colour, text colours chosen for AAA contrast.
+
 ### Added
 
 - **`dns` check:** name server redundancy (at least two), CAA presence (RFC 8659) and forward-confirmed reverse DNS of

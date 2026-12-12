@@ -1,4 +1,5 @@
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { normalizeDomain } from './domain.mjs';
 import { checkMail } from './checks/mail.mjs';
 import { checkTls } from './checks/tls.mjs';
@@ -11,14 +12,18 @@ import { formatText, formatBatchText, exitCode, summarize, nextStepHint } from '
 import { parseDomainList, mapLimit, MAX_FILE_BYTES, DEFAULT_CONCURRENCY, MAX_CONCURRENCY } from './batch.mjs';
 import { toSarif, artifactUriFor } from './sarif.mjs';
 import { formatMarkdown } from './markdown.mjs';
+import { formatHtml } from './html.mjs';
+import { initProject, saveRun, DOMAINS_FILE, REPORTS_DIR } from './project.mjs';
 import { bulkSenderReadiness, formatReadiness } from './readiness.mjs';
 import { compareReports, compareExitCode, formatComparison } from './compare.mjs';
 
 const CHECKS = { mail: checkMail, tls: checkTls, headers: checkHeaders, dns: checkDns, disclosure: checkDisclosure };
-const FORMATS = ['text', 'json', 'sarif', 'markdown'];
+const FORMATS = ['text', 'json', 'sarif', 'markdown', 'html'];
 
 export const USAGE = `Usage: secops <domain> [options]                  (runs every check)
        secops <mail|tls|headers|dns|disclosure|all> <domain> [options]
+       secops init                                 create domains.txt and a weekly workflow in this folder
+       secops run                                  check domains.txt, save dated reports, show what changed
        secops compare <older.json> <newer.json>   what was fixed, what is new, what is still open
        secops [<mail|tls|headers|dns|disclosure|all>] --file <domains.txt> [options]
 
@@ -30,19 +35,20 @@ export const USAGE = `Usage: secops <domain> [options]                  (runs ev
   all      run every check
 
 Options:
-  --format <f>           text (default) | json | sarif | markdown
+  --format <f>           text (default) | json | sarif | markdown | html
   --json                 same as --format json (never includes the next-step hint)
   --file <path>          check every domain in a file (one per line, "#" comments, "-" reads stdin)
   --concurrency <n>      domains checked in parallel with --file (default ${DEFAULT_CONCURRENCY}, max ${MAX_CONCURRENCY})
   --skip-invalid         with --file: warn about invalid lines and continue (default: exit 1 before checking)
   --dkim-selector <s,..> also check DKIM keys at <selector>._domainkey.<domain> (mail, all)
+  --no-fail              with run: exit 0 even when findings fail (reports are still written)
   --no-hint              omit the one-line next-step hint at the end of a single-domain text report
   -h, --help             show this help
 
 Exit codes: 0 no failures · 1 usage error · 2 at least one fail/error finding (worst across all domains)`;
 
 const VALUE_FLAGS = new Set(['--format', '--file', '--concurrency', '--dkim-selector']);
-const BOOL_FLAGS = new Set(['--json', '--no-hint', '--skip-invalid']);
+const BOOL_FLAGS = new Set(['--json', '--no-hint', '--skip-invalid', '--no-fail']);
 
 // Returns { positionals, flags } or { error }.
 function parseArgs(argv) {
@@ -64,6 +70,13 @@ function parseArgs(argv) {
   return { positionals, flags };
 }
 
+const defaultFs = {
+  exists: existsSync,
+  write: (p, t) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, t, 'utf8'); },
+  mkdir: (p) => mkdirSync(p, { recursive: true }),
+  listDir: (p) => { try { return readdirSync(p); } catch { return []; } },
+};
+
 const defaultReadFile = (file) => {
   if (file === '-') return readFileSync(0, 'utf8');
   if (statSync(file).size > MAX_FILE_BYTES) throw new Error(`file is larger than ${MAX_FILE_BYTES} bytes`);
@@ -71,7 +84,7 @@ const defaultReadFile = (file) => {
 };
 
 // Pure of process state: checks, file reading and output sinks are injectable so the CLI is testable offline.
-export async function run(argv, { checks = CHECKS, out = console.log, err = console.error, readFile = defaultReadFile } = {}) {
+export async function run(argv, { checks = CHECKS, out = console.log, err = console.error, readFile = defaultReadFile, fs = defaultFs } = {}) {
   if (argv.includes('--help') || argv.includes('-h')) {
     out(USAGE);
     return 0;
@@ -89,7 +102,7 @@ export async function run(argv, { checks = CHECKS, out = console.log, err = cons
     format = 'json';
   }
   const hint = !flags['--no-hint'];
-  const fileMode = flags['--file'] !== undefined;
+  let fileMode = flags['--file'] !== undefined;
 
   if (positionals[0] === 'compare') {
     if (positionals.length !== 3 || Object.keys(flags).length > 0) return usage('compare needs exactly two report files: secops compare <older.json> <newer.json>');
@@ -103,6 +116,22 @@ export async function run(argv, { checks = CHECKS, out = console.log, err = cons
     }
     out(formatComparison(result));
     return compareExitCode(result);
+  }
+
+  if (positionals[0] === 'init') {
+    if (positionals.length !== 1) return usage('init takes no arguments');
+    const { created, skipped } = initProject(fs);
+    for (const f of created) out(`created ${f}`);
+    for (const f of skipped) out(`kept existing ${f}`);
+    out(`\nNext: put your domains in ${DOMAINS_FILE}, then run: secops run`);
+    return 0;
+  }
+  const projectMode = positionals[0] === 'run';
+  if (projectMode) {
+    if (positionals.length !== 1 || fileMode) return usage('run takes no arguments; it reads ' + DOMAINS_FILE);
+    positionals.length = 0;
+    flags['--file'] = DOMAINS_FILE;
+    fileMode = true;
   }
 
   // Simple form: `secops example.com` and `secops --file list.txt` run every check.
@@ -185,6 +214,10 @@ export async function run(argv, { checks = CHECKS, out = console.log, err = cons
     out(JSON.stringify(toSarif(results, { artifactUri: artifactUriFor(fileMode ? flags['--file'] : undefined) }), null, 2));
   } else if (format === 'markdown') {
     out(formatMarkdown(results, { generatedAt: checkedAt, check }));
+  } else if (format === 'html') {
+    out(formatHtml(results, { generatedAt: checkedAt, check }));
+  } else if (projectMode) {
+    out(formatBatchText(results));
   } else if (single) {
     out(formatText(results[0].domain, results[0].findings));
     const readiness = formatReadiness(bulkSenderReadiness(results[0].findings));
@@ -192,6 +225,20 @@ export async function run(argv, { checks = CHECKS, out = console.log, err = cons
     if (hint) out(`\n${nextStepHint(results[0].domain)}`);
   } else {
     out(formatBatchText(results));
+  }
+  if (projectMode) {
+    const body = {
+      checkedAt, summary: summarize(allFindings),
+      domains: results.map((r) => ({ domain: r.domain, summary: summarize(r.findings), findings: r.findings })),
+    };
+    const saved = saveRun({
+      body, checkedAt,
+      html: formatHtml(results, { generatedAt: checkedAt, check }),
+      sarif: JSON.stringify(toSarif(results, { artifactUri: artifactUriFor(DOMAINS_FILE) }), null, 2),
+    }, { write: fs.write, listDir: fs.listDir, readFile });
+    out(`\nSaved ${REPORTS_DIR}/${saved.jsonName}, ${REPORTS_DIR}/latest.html and ${REPORTS_DIR}/latest.sarif`);
+    out(saved.comparison ? `\n${saved.comparison}` : '\nFirst run for this folder: nothing to compare yet.');
+    if (flags['--no-fail']) return 0;
   }
   return exitCode(allFindings);
 }

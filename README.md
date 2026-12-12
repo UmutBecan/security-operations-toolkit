@@ -159,6 +159,15 @@ Next: continuous monitoring and change alerts for github.com → https://koranti
 Run it on a schedule in CI: [examples/github-actions/domain-check.yml](examples/github-actions/domain-check.yml)
 (weekly cron plus manual run, pinned to the release tag, fails the job on exit code `2`).
 
+## New customer or project: two commands
+
+```
+secops init     # creates domains.txt and a weekly workflow
+secops run      # checks the domains, saves reports/latest.html and a dated JSON, shows what changed since last time
+```
+
+Put the customer's domains in `domains.txt` (it is git-ignored, so customer names stay out of the repository). Each later `secops run` is a one-command status report: what was fixed, what is new, what is still open. `reports/latest.html` can be mailed or opened from a file share as it is.
+
 ## For pipelines
 
 Check a list of domains, fail or alert on the worst result, and get findings into GitHub code scanning.
