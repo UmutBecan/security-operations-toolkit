@@ -30,6 +30,15 @@ Bulk-sender readiness (Gmail, Yahoo, Outlook; senders above ~5,000 messages a da
   Not checked: Alignment, sending volume, complaint rate, one-click unsubscribe and reverse DNS.
 ```
 
+Two more checks run with `all`: `dns` (two or more name servers, CAA, reverse DNS of the mail servers) and `disclosure`
+(`security.txt`, RFC 9116). To track remediation over time, save a report with `--json` each week and compare:
+
+```bash
+secops all --file domains.txt --json > week-1.json
+secops all --file domains.txt --json > week-2.json
+secops compare week-1.json week-2.json   # fixed / new / still open; exit 2 if something new and serious appeared
+```
+
 The answer is `READY`, `NOT READY` or `CANNOT TELL`. DKIM cannot be listed from DNS, so the toolkit checks the default
 selectors of the provider named in the MX records (Microsoft 365: `selector1`, `selector2`; Google Workspace: `google`).
 If those are not found it says `CANNOT TELL`, never `NOT READY`, because the domain may sign with another selector;

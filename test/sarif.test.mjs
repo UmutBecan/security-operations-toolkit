@@ -145,7 +145,7 @@ test('validateSarifShape rejects the mistakes GitHub rejects', () => {
 // --- rule catalog stays in sync with the checks ---
 
 const srcDir = fileURLToPath(new URL('../src/', import.meta.url));
-const sources = ['checks/mail.mjs', 'checks/tls.mjs', 'checks/headers.mjs', 'checks/mta-sts.mjs', 'checks/dkim.mjs', 'cli.mjs']
+const sources = ['checks/mail.mjs', 'checks/tls.mjs', 'checks/headers.mjs', 'checks/mta-sts.mjs', 'checks/dkim.mjs', 'checks/dns.mjs', 'checks/disclosure.mjs', 'cli.mjs']
   .map((f) => readFileSync(srcDir + f, 'utf8')).join('\n');
 
 test('rule catalog: every id used in the checks is catalogued, every catalogued id is used', () => {

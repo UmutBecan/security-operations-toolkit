@@ -3,6 +3,8 @@ import { normalizeDomain } from './domain.mjs';
 import { checkMail } from './checks/mail.mjs';
 import { checkTls } from './checks/tls.mjs';
 import { checkHeaders } from './checks/headers.mjs';
+import { checkDns } from './checks/dns.mjs';
+import { checkDisclosure } from './checks/disclosure.mjs';
 import { parseSelectors } from './checks/dkim.mjs';
 import { finding } from './finding.mjs';
 import { formatText, formatBatchText, exitCode, summarize, nextStepHint } from './report.mjs';
@@ -10,17 +12,21 @@ import { parseDomainList, mapLimit, MAX_FILE_BYTES, DEFAULT_CONCURRENCY, MAX_CON
 import { toSarif, artifactUriFor } from './sarif.mjs';
 import { formatMarkdown } from './markdown.mjs';
 import { bulkSenderReadiness, formatReadiness } from './readiness.mjs';
+import { compareReports, compareExitCode, formatComparison } from './compare.mjs';
 
-const CHECKS = { mail: checkMail, tls: checkTls, headers: checkHeaders };
+const CHECKS = { mail: checkMail, tls: checkTls, headers: checkHeaders, dns: checkDns, disclosure: checkDisclosure };
 const FORMATS = ['text', 'json', 'sarif', 'markdown'];
 
 export const USAGE = `Usage: secops <domain> [options]                  (runs every check)
-       secops <mail|tls|headers|all> <domain> [options]
-       secops [<mail|tls|headers|all>] --file <domains.txt> [options]
+       secops <mail|tls|headers|dns|disclosure|all> <domain> [options]
+       secops compare <older.json> <newer.json>   what was fixed, what is new, what is still open
+       secops [<mail|tls|headers|dns|disclosure|all>] --file <domains.txt> [options]
 
   mail     MX, SPF, DMARC, MTA-STS, TLS-RPT (public DNS + the MTA-STS policy file); DKIM for named selectors
   tls      certificate trust, expiry and negotiated protocol on port 443
   headers  HTTP security headers of https://<domain>/
+  dns      name server redundancy, CAA, reverse DNS of the MX hosts
+  disclosure  security.txt (RFC 9116): where to report a vulnerability, and is it current
   all      run every check
 
 Options:
@@ -84,6 +90,20 @@ export async function run(argv, { checks = CHECKS, out = console.log, err = cons
   }
   const hint = !flags['--no-hint'];
   const fileMode = flags['--file'] !== undefined;
+
+  if (positionals[0] === 'compare') {
+    if (positionals.length !== 3 || Object.keys(flags).length > 0) return usage('compare needs exactly two report files: secops compare <older.json> <newer.json>');
+    let result;
+    try {
+      const [oldR, newR] = positionals.slice(1).map((f) => JSON.parse(readFile(f)));
+      result = compareReports(oldR, newR);
+    } catch (e) {
+      err(`error: cannot compare: ${e.code || e.message}`);
+      return 1;
+    }
+    out(formatComparison(result));
+    return compareExitCode(result);
+  }
 
   // Simple form: `secops example.com` and `secops --file list.txt` run every check.
   const isCheck = (name) => name === 'all' || name in checks;

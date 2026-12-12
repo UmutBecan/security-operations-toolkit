@@ -4,6 +4,15 @@
 
 ### Added
 
+- **`dns` check:** name server redundancy (at least two), CAA presence (RFC 8659) and forward-confirmed reverse DNS of
+  the MX hosts (up to five). Public DNS only. A missing CAA is `info`, not a failure.
+- **`disclosure` check:** `/.well-known/security.txt` (RFC 9116): present, has a Contact, has a valid and future
+  Expires, served as `text/plain`. One read-only HTTPS GET. A missing file is `info`.
+- **`secops compare <older.json> <newer.json>`:** remediation tracking between two `--json` reports (single domain or
+  `--file` batch): what was fixed, what is new, what is still open. A finding is identified by domain, rule id and key,
+  so a reworded title does not look new. Exit `2` only when a new `fail` or `error` appeared.
+- Provider detection for default DKIM selectors now also reads the SPF `include:` terms, because a mail security
+  gateway in front of the mailbox hides the provider in MX. A hybrid domain checks every provider it uses; Yandex 360 added.
 - **Simple form:** `secops example.com` and `secops --file list.txt` run every check; the explicit
   `secops <mail|tls|headers|all> ...` form is unchanged.
 - **Bulk-sender readiness:** a plain `READY` / `NOT READY` / `CANNOT TELL` answer at the end of a single-domain text
