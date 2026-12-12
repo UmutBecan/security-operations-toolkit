@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Simple form:** `secops example.com` and `secops --file list.txt` run every check; the explicit
+  `secops <mail|tls|headers|all> ...` form is unchanged.
+- **Bulk-sender readiness:** a plain `READY` / `NOT READY` / `CANNOT TELL` answer at the end of a single-domain text
+  report and as `bulkSenderReadiness` in `--json` (additive, only when the mail check ran). It covers SPF, DKIM and
+  DMARC only and lists what it does not check (alignment, volume, complaint rate, unsubscribe, reverse DNS).
+- **Provider default DKIM selectors:** when no `--dkim-selector` is given and the MX host is Microsoft 365 or Google
+  Workspace, the provider's default selectors are checked and reported with the new id `dkim/provider-selectors`.
+  A selector that is absent is an `info` finding and `CANNOT TELL` in the readiness answer, never a failure.
+
 ## v1.2.0 — 2026-11-17
 
 Pipeline release: many domains in one run, SARIF for GitHub code scanning, a management report, and the

@@ -14,8 +14,26 @@ remediation hint for every finding.
 **Run it now — no install, no dependencies (Node.js 20+):**
 
 ```bash
-npx github:UmutBecan/security-operations-toolkit all yourdomain.com
+npx github:UmutBecan/security-operations-toolkit yourdomain.com
 ```
+
+One word is enough: with no check name it runs every check (`mail`, `tls`, `headers`). The report ends with a plain
+answer to *"would Gmail, Yahoo and Outlook accept mail from this domain?"*, because since 2024 (Google and Yahoo) and
+May 2025 (Outlook) senders above about 5,000 messages a day to their users need SPF, DKIM and a DMARC record
+(at least `p=none`). Real output for a public domain, read-only DNS queries:
+
+```text
+Bulk-sender readiness (Gmail, Yahoo, Outlook; senders above ~5,000 messages a day): READY
+  OK       SPF    record present
+  OK       DKIM   key found, but shorter than 2048 bits (rotate it)
+  OK       DMARC  record present
+  Not checked: Alignment, sending volume, complaint rate, one-click unsubscribe and reverse DNS.
+```
+
+The answer is `READY`, `NOT READY` or `CANNOT TELL`. DKIM cannot be listed from DNS, so the toolkit checks the default
+selectors of the provider named in the MX records (Microsoft 365: `selector1`, `selector2`; Google Workspace: `google`).
+If those are not found it says `CANNOT TELL`, never `NOT READY`, because the domain may sign with another selector;
+pass `--dkim-selector <name>` to check yours.
 
 > Need this every day for many domains, with change alerts and history?
 > [**Korantix**](https://korantix.io) monitors domains from public data only:

@@ -39,6 +39,7 @@ const R = {
   'dmarc/no-rua': ['warning', 'DMARC has no aggregate reporting address', 'Add rua=mailto:<address> to receive aggregate reports.'],
   'dmarc/lookup-error': ['error', 'DMARC lookup failed', 'The DNS query failed. Re-run; if it persists, check the domain\'s name servers.'],
   // dkim
+  'dkim/provider-selectors': ['note', 'DKIM checked at the mail provider\'s default selectors', 'The MX host identifies the provider; its documented default selector names were checked. Pass --dkim-selector for the selectors you use.'],
   'dkim/not-evaluated': ['note', 'DKIM not evaluated: no selector given', 'DKIM selectors cannot be enumerated from DNS. Pass --dkim-selector to check selectors you know.'],
   'dkim/selector-not-found': ['warning', 'No DKIM key record at the given selector', 'Check the selector against the s= tag of a real DKIM-Signature header, or publish the key at that name.'],
   'dkim/multiple-records': ['note', 'Several DKIM key records at one selector', 'Only the first record is evaluated.'],

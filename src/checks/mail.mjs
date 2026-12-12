@@ -250,6 +250,21 @@ export function evaluateMx(mxRecords, addresses = { a: [], aaaa: [] }) {
   return [finding('mx', 'info', `${mxRecords.length} MX record(s)`, { id: 'mx/list', detail: hosts })];
 }
 
+// Default DKIM selectors that mail providers use for the domains they host. A selector cannot be discovered from
+// DNS, but the MX host tells us which provider hosts the mail, and those providers document their default names.
+// This is a convention, not proof: a domain can sign with other selectors, so a miss is a warning, never a claim.
+const PROVIDERS = [
+  { name: 'Microsoft 365', mx: /\.mail\.protection\.outlook\.com\.?$/i, selectors: ['selector1', 'selector2'] },
+  { name: 'Google Workspace', mx: /(^|\.)(aspmx\.l\.google\.com|googlemail\.com|google\.com)\.?$/i, selectors: ['google'] },
+];
+
+export function providerSelectors(mxHosts) {
+  for (const p of PROVIDERS) {
+    if (mxHosts.some((h) => p.mx.test(h))) return { provider: p.name, selectors: p.selectors };
+  }
+  return null;
+}
+
 // Without --dkim-selector DKIM is reported as "not evaluated", never as missing: a selector cannot be
 // discovered from DNS, so absence cannot be proven. `deps` makes every network call injectable for offline tests.
 export async function checkMail(domain, { dkimSelectors = [], deps = {} } = {}) {
@@ -267,6 +282,8 @@ export async function checkMail(domain, { dkimSelectors = [], deps = {} } = {}) 
     mxHosts = records.map((r) => r.exchange).filter(Boolean);
     return evaluateMx(records, records.length === 0 ? await d.lookupAddresses(domain) : undefined);
   });
+  const auto = dkimSelectors.length === 0 ? providerSelectors(mxHosts) : null;
+  const selectors = auto ? auto.selectors : dkimSelectors;
   const parts = await Promise.all([
     section('spf', async () => evaluateSpf(await d.lookupTxt(domain))),
     section('dmarc', async () => {
@@ -275,10 +292,15 @@ export async function checkMail(domain, { dkimSelectors = [], deps = {} } = {}) 
     }),
     section('mta-sts', () => checkMtaSts(domain, { lookupTxt: d.lookupTxt, fetchPolicy: d.fetchPolicy, mxHosts })),
     section('tls-rpt', async () => evaluateTlsRpt(await d.lookupTxt(`_smtp._tls.${domain}`))),
-    dkimSelectors.length === 0
+    selectors.length === 0
       ? [dkimNotEvaluated()]
-      : Promise.all(dkimSelectors.map((sel) => section('dkim', async () => evaluateDkim(sel, domain, await d.lookupTxt(`${sel}._domainkey.${domain}`)))))
-        .then((r) => r.flat()),
+      : Promise.all(selectors.map((sel) => section('dkim', async () => evaluateDkim(sel, domain, await d.lookupTxt(`${sel}._domainkey.${domain}`)))))
+        .then((r) => (auto
+          ? [finding('dkim', 'info', `Mail is hosted at ${auto.provider} (from MX); checked its default DKIM selector(s): ${auto.selectors.join(', ')}`, {
+            id: 'dkim/provider-selectors',
+            detail: 'Providers publish DKIM under well-known selector names. This is a convention, not proof: pass --dkim-selector to check the selectors you actually use.',
+          }), ...r.flat().map((x) => (x.id === 'dkim/selector-not-found' ? { ...x, status: 'info' } : x))]
+          : r.flat())),
   ]);
   return [...mx, ...parts.flat()];
 }

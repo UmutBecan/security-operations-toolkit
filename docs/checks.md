@@ -96,7 +96,8 @@ as missing. With `--dkim-selector s1,s2` (at most 10, each a valid DNS label seq
 
 | Rule id | Rule | Status | Reference |
 |---|---|---|---|
-| `dkim/not-evaluated` | No selector given | info | |
+| `dkim/not-evaluated` | No selector given and the MX host is not a known provider | info | |
+| `dkim/provider-selectors` | MX host is Microsoft 365 or Google Workspace; its default selectors were checked | info | A selector that is not found is then reported as info, not warn |
 | `dkim/selector-not-found` | No DKIM record at that selector. States that other selectors may still exist | warn | RFC 6376 §3.6.2 |
 | `dkim/multiple-records` | Several key records at one selector; the first is evaluated | info | |
 | `dkim/invalid-key` | `p=` absent, not valid base64, or not a parseable RSA key / 32-byte Ed25519 key | fail | RFC 6376 §3.6.1 |

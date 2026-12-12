@@ -9,12 +9,14 @@ import { formatText, formatBatchText, exitCode, summarize, nextStepHint } from '
 import { parseDomainList, mapLimit, MAX_FILE_BYTES, DEFAULT_CONCURRENCY, MAX_CONCURRENCY } from './batch.mjs';
 import { toSarif, artifactUriFor } from './sarif.mjs';
 import { formatMarkdown } from './markdown.mjs';
+import { bulkSenderReadiness, formatReadiness } from './readiness.mjs';
 
 const CHECKS = { mail: checkMail, tls: checkTls, headers: checkHeaders };
 const FORMATS = ['text', 'json', 'sarif', 'markdown'];
 
-export const USAGE = `Usage: secops <mail|tls|headers|all> <domain> [options]
-       secops <mail|tls|headers|all> --file <domains.txt> [options]
+export const USAGE = `Usage: secops <domain> [options]                  (runs every check)
+       secops <mail|tls|headers|all> <domain> [options]
+       secops [<mail|tls|headers|all>] --file <domains.txt> [options]
 
   mail     MX, SPF, DMARC, MTA-STS, TLS-RPT (public DNS + the MTA-STS policy file); DKIM for named selectors
   tls      certificate trust, expiry and negotiated protocol on port 443
@@ -83,6 +85,10 @@ export async function run(argv, { checks = CHECKS, out = console.log, err = cons
   const hint = !flags['--no-hint'];
   const fileMode = flags['--file'] !== undefined;
 
+  // Simple form: `secops example.com` and `secops --file list.txt` run every check.
+  const isCheck = (name) => name === 'all' || name in checks;
+  if (positionals.length === 1 && !fileMode && !isCheck(positionals[0])) positionals.unshift('all');
+  if (positionals.length === 0 && fileMode) positionals.push('all');
   const [check, target, extra] = positionals;
   if (!check || !(check === 'all' || check in checks) || extra !== undefined) return usage();
   if (fileMode ? target !== undefined : !target) return usage(fileMode ? '--file cannot be combined with a domain argument' : undefined);
@@ -145,7 +151,10 @@ export async function run(argv, { checks = CHECKS, out = console.log, err = cons
 
   if (format === 'json') {
     const body = single
-      ? { domain: results[0].domain, checkedAt, summary: summarize(allFindings), findings: allFindings }
+      ? {
+        domain: results[0].domain, checkedAt, summary: summarize(allFindings), findings: allFindings,
+        ...(bulkSenderReadiness(allFindings) ? { bulkSenderReadiness: bulkSenderReadiness(allFindings) } : {}),
+      }
       : {
         checkedAt,
         summary: summarize(allFindings),
@@ -158,6 +167,8 @@ export async function run(argv, { checks = CHECKS, out = console.log, err = cons
     out(formatMarkdown(results, { generatedAt: checkedAt, check }));
   } else if (single) {
     out(formatText(results[0].domain, results[0].findings));
+    const readiness = formatReadiness(bulkSenderReadiness(results[0].findings));
+    if (readiness) out(`\n${readiness}`);
     if (hint) out(`\n${nextStepHint(results[0].domain)}`);
   } else {
     out(formatBatchText(results));
