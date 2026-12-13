@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem in this tool
+    url: https://github.com/UmutBecan/security-operations-toolkit/security/advisories/new
+    about: Please use a private advisory, not a public issue.
