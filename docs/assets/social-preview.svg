@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-labelledby="t d">
+  <title id="t">security-operations-toolkit</title>
+  <desc id="d">Command and real output: npx github:UmutBecan/security-operations-toolkit yourdomain.com reports bulk-sender readiness READY, with SPF record present, DKIM key found but shorter than 2048 bits, and DMARC record present. Read-only, no dependencies.</desc>
+  <style>
+    .sans { font-family: Bahnschrift, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+    .mono { font-family: "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, monospace; }
+    .title { font-size: 66px; font-weight: 600; fill: #14171a; }
+    .sub { font-size: 31px; font-weight: 400; fill: #3b4046; }
+    .cmd { font-size: 28px; font-weight: 600; fill: #14171a; }
+    .word { font-size: 28px; font-weight: 600; }
+    .why { font-size: 24px; fill: #3b4046; }
+    .foot { font-size: 24px; fill: #3b4046; }
+    .rule { stroke: #8c9197; stroke-width: 1.5; }
+  </style>
+  <rect x="0" y="0" width="1280" height="640" fill="#ffffff"/>
+  <text class="sans title" x="80" y="130">security-operations-toolkit</text>
+  <text class="sans sub" x="80" y="182">Is anything obviously wrong with this domain?</text>
+  <text class="sans sub" x="80" y="222">Read-only email, TLS and header checks from the command line.</text>
+  <line class="rule" x1="80" y1="270" x2="1200" y2="270"/>
+  <line class="rule" x1="80" y1="330" x2="1200" y2="330"/>
+  <line class="rule" x1="80" y1="390" x2="1200" y2="390"/>
+  <line class="rule" x1="80" y1="450" x2="1200" y2="450"/>
+  <line class="rule" x1="80" y1="510" x2="1200" y2="510"/>
+  <line class="rule" x1="80" y1="570" x2="1200" y2="570"/>
+  <text class="mono cmd" x="80" y="310" style="font-size:26px">npx github:UmutBecan/security-operations-toolkit yourdomain.com</text>
+  <circle cx="98" cy="360" r="14" fill="#09622a"/>
+  <path d="M91 360 L96.5 365.5 L106 354" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text class="mono cmd" x="136" y="370">SPF</text>
+  <text class="mono why" x="330" y="369">record present</text>
+  <circle cx="98" cy="420" r="14" fill="#09622a"/>
+  <path d="M91 420 L96.5 425.5 L106 414" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text class="mono cmd" x="136" y="430">DKIM</text>
+  <text class="mono why" x="330" y="429">key found, shorter than 2048 bits (rotate it)</text>
+  <circle cx="98" cy="480" r="14" fill="#09622a"/>
+  <path d="M91 480 L96.5 485.5 L106 474" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text class="mono cmd" x="136" y="490">DMARC</text>
+  <text class="mono why" x="330" y="489">record present</text>
+  <circle cx="98" cy="540" r="14" fill="#09622a"/>
+  <path d="M91 540 L96.5 545.5 L106 534" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text class="mono cmd" x="136" y="550">READY</text>
+  <text class="mono why" x="330" y="549">Gmail, Yahoo and Outlook bulk-sender rules</text>
+  <text class="mono foot" x="80" y="612" style="font-size:22px">github.com/UmutBecan/security-operations-toolkit</text>
+  <text class="sans foot" x="1200" y="612" text-anchor="end">Node.js 20+, no dependencies</text>
+</svg>
