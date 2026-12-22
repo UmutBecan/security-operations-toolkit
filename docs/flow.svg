@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 312" width="900" height="312" role="img" aria-labelledby="t d">
   <title id="t">secops engagement flow</title>
-  <desc id="d">Four steps in order: secops init creates domains.txt and a weekly workflow; secops run checks each domain; the run saves reports/latest.html and a dated JSON file; the next run compares with the previous one and lists what was fixed, what is new and what is still open. A return arrow shows the weekly schedule repeating the run.</desc>
+  <desc id="d">Four steps in order: secops init creates domains.txt and a weekly workflow; secops run checks each domain; the run saves reports/latest.html and a dated JSON file; the next run compares with the previous one and lists what was fixed, what is new and what is still open. A return arrow shows the run being repeated in the same folder.</desc>
   <style>
     text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #111111; }
     .box { fill: #ffffff; stroke: #111111; stroke-width: 2; }
@@ -38,7 +38,7 @@
   <text class="cmd" x="496" y="96">Reports</text>
   <text class="txt" x="496" y="126">reports/latest.html</text>
   <text class="txt" x="496" y="148">+ dated JSON</text>
-  <text class="note" x="496" y="174">Git-ignored</text>
+  <text class="note" x="496" y="174">Keep private</text>
 
   <rect class="box" x="710" y="40" width="170" height="150" rx="8"/>
   <text class="num" x="726" y="68">4</text>
@@ -52,7 +52,7 @@
   <path class="arrow" d="M670 115 H706" marker-end="url(#a)"/>
 
   <path class="loop" d="M795 190 V270 H345 V194" marker-end="url(#a)"/>
-  <text class="note" x="450" y="298" text-anchor="middle">Weekly schedule or manual: run again, compare again</text>
+  <text class="note" x="450" y="298" text-anchor="middle">Run again in the same folder: compare again</text>
 
   <text class="note" x="20" y="22">Read-only: public DNS, TLS and HTTP data. No credentials, no tenant access.</text>
 </svg>
