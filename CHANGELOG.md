@@ -2,9 +2,11 @@
 
 ## Unreleased
 
+## v1.3.0 — 2026-12-23
+
 ### Fixed (documentation)
 - README and flow diagram no longer say that `init` git-ignores `domains.txt` or that the weekly CI run compares with the previous one; it does neither.
-- SECURITY.md lists the requests of the `dns` and `disclosure` checks. The example workflow is pinned to v1.2.0.
+- SECURITY.md lists the requests of the `dns` and `disclosure` checks. The example workflow is pinned to the current release.
 
 ### Added (new engagement in two commands)
 - `secops init` writes `domains.txt` and a weekly GitHub Actions workflow; it never overwrites existing files.

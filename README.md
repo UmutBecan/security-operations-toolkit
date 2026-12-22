@@ -73,13 +73,13 @@ Full sample output: [examples/example.com.txt](examples/example.com.txt)
 Pin a release tag so results do not change under you:
 
 ```bash
-npx --yes github:UmutBecan/security-operations-toolkit#v1.2.0 all example.com
+npx --yes github:UmutBecan/security-operations-toolkit#v1.3.0 all example.com
 ```
 
 Output below was captured on 2026-11-17 with Node.js v26.13.0 by running `node bin/secops.mjs all <domain>`
 from the v1.1.0 source tree (exit code `0` for both). Certificate day counts and live DNS/HTTP data change over time.
-The latest release is v1.2.0 (see [CHANGELOG](CHANGELOG.md)). The `dns` and `disclosure` checks and `init`, `run` and `compare` are
-newer than that release: until the next one, use them without a pin.
+The latest release is v1.3.0 (see [CHANGELOG](CHANGELOG.md)); it adds the `dns` and `disclosure` checks and `init`, `run` and `compare`,
+so the output above does not show them.
 
 `example.com`:
 
