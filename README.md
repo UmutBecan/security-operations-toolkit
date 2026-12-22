@@ -19,7 +19,7 @@ remediation hint for every finding.
 npx github:UmutBecan/security-operations-toolkit yourdomain.com
 ```
 
-One word is enough: with no check name it runs every check (`mail`, `tls`, `headers`). The report ends with a plain
+One word is enough: with no check name it runs every check (`mail`, `tls`, `headers`, `dns`, `disclosure`). The report ends with a plain
 answer to *"would Gmail, Yahoo and Outlook accept mail from this domain?"*, because since 2024 (Google and Yahoo) and
 May 2025 (Outlook) senders above about 5,000 messages a day to their users need SPF, DKIM and a DMARC record
 (at least `p=none`). Real output for a public domain, read-only DNS queries:
@@ -73,12 +73,13 @@ Full sample output: [examples/example.com.txt](examples/example.com.txt)
 Pin a release tag so results do not change under you:
 
 ```bash
-npx --yes github:UmutBecan/security-operations-toolkit#v1.1.0 all example.com
+npx --yes github:UmutBecan/security-operations-toolkit#v1.2.0 all example.com
 ```
 
 Output below was captured on 2026-11-17 with Node.js v26.13.0 by running `node bin/secops.mjs all <domain>`
 from the v1.1.0 source tree (exit code `0` for both). Certificate day counts and live DNS/HTTP data change over time.
-The latest release is v1.2.0 (see [CHANGELOG](CHANGELOG.md)); pin it the same way with `#v1.2.0`.
+The latest release is v1.2.0 (see [CHANGELOG](CHANGELOG.md)). The `dns` and `disclosure` checks and `init`, `run` and `compare` are
+newer than that release: until the next one, use them without a pin.
 
 `example.com`:
 
@@ -163,14 +164,14 @@ Run it on a schedule in CI: [examples/github-actions/domain-check.yml](examples/
 
 ## New customer or project: two commands
 
-![Flow: secops init creates domains.txt and a weekly workflow; secops run checks every domain and saves reports/latest.html plus a dated JSON; the next run lists what was fixed, what is new and what is still open; the weekly schedule repeats it.](docs/flow.svg)
+![Flow: secops init creates domains.txt and a weekly workflow; secops run checks every domain and saves reports/latest.html plus a dated JSON; the next run in the same folder lists what was fixed, what is new and what is still open.](docs/flow.svg)
 
-```
-secops init     # creates domains.txt and a weekly workflow
-secops run      # checks the domains, saves reports/latest.html and a dated JSON, shows what changed since last time
+```bash
+npx github:UmutBecan/security-operations-toolkit init   # creates domains.txt and a weekly workflow
+npx github:UmutBecan/security-operations-toolkit run    # checks the domains, saves reports/latest.html and a dated JSON, shows what changed since last time
 ```
 
-Put the customer's domains in `domains.txt` (it is git-ignored, so customer names stay out of the repository). Each later `secops run` is a one-command status report: what was fixed, what is new, what is still open. `reports/latest.html` can be mailed or opened from a file share as it is.
+Put the customer's domains in `domains.txt`. `init` does not write a `.gitignore`: if the folder is a Git repository, keep it private and add `reports/` to its `.gitignore`. Each later `run` in the same folder is a one-command status report: what was fixed, what is new, what is still open. The weekly workflow needs `domains.txt` committed and starts from a clean checkout each time, so in CI it reports the current state only. `reports/latest.html` can be mailed or opened from a file share as it is.
 
 ## For pipelines
 
@@ -279,7 +280,7 @@ treats exit code `2` (findings) as success so the upload still happens, fails on
 Rule ids are stable (`dmarc/legacy-pct`, `mx/implicit`, `tls/expired`, `mta-sts/mx-mismatch`, ...); the full list is in
 [docs/checks.md](docs/checks.md).
 
-Safety notes for unattended use: the only URL the tool fetches that it built itself is the MTA-STS policy, and that
+Safety notes for unattended use: the only host name the tool builds itself is the MTA-STS policy host, and that
 fetch refuses internal names and non-public addresses, follows no redirects and is size- and time-capped
 ([SECURITY.md](SECURITY.md)).
 
@@ -380,13 +381,14 @@ What each check covers, and what it deliberately does not: [docs/checks.md](docs
   certificates from badssl.com: [examples/tls-canaries.txt](examples/tls-canaries.txt).
 
 ```bash
-npm test     # 177 tests, no network required
+npm test     # no network required
 ```
 
 ## Security Considerations
 
-- **Read-only and passive:** public DNS queries, one TLS handshake, one HTTPS `GET` (plus one for the MTA-STS
-  policy when the domain publishes one; SSRF-guarded, see [SECURITY.md](SECURITY.md)).
+- **Read-only and passive:** public DNS queries, one TLS handshake, one HTTPS `GET` of the home page and one of
+  `/.well-known/security.txt` (plus one for the MTA-STS policy when the domain publishes one; SSRF-guarded, see
+  [SECURITY.md](SECURITY.md)).
   No port scanning, no fuzzing, no credential use, no exploitation.
 - Input is restricted to bare domain names; URLs, IP addresses, ports and paths are rejected.
 - Only check domains you own or are authorized to assess.

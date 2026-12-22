@@ -3,7 +3,7 @@
 ## Scope
 
 This toolkit is **defensive and read-only**. It performs public DNS queries, a single
-TLS handshake and a single HTTPS `GET` per target. It does not scan ports, fuzz,
+TLS handshake and a few HTTPS `GET` requests per target (listed below). It does not scan ports, fuzz,
 authenticate, or attempt exploitation, and it will not accept contributions that do.
 
 Only run it against domains you own or are authorized to assess.
@@ -11,12 +11,15 @@ Only run it against domains you own or are authorized to assess.
 ## What the tool connects to
 
 For every domain it checks, the toolkit makes only these outbound requests, all derived from the validated
-domain name and never from user-supplied URLs or from content found in a response:
+domain name and never from user-supplied URLs. Apart from the redirects named below, no URL is taken from a response:
 
 - public DNS queries for the domain and the fixed names `_dmarc.`, `_mta-sts.`, `_smtp._tls.` and any
   `<selector>._domainkey.` you named;
+- public DNS queries for the domain's name servers and CAA records, and forward and reverse lookups for the
+  addresses of its MX hosts (up to five);
 - one TLS handshake to `<domain>:443`;
 - one HTTPS `GET https://<domain>/`;
+- one HTTPS `GET https://<domain>/.well-known/security.txt`; HTTP redirects are followed for this request and the one above;
 - when (and only when) a valid `_mta-sts.<domain>` TXT record exists, one HTTPS `GET`
   `https://mta-sts.<domain>/.well-known/mta-sts.txt`.
 
