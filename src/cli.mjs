@@ -14,6 +14,7 @@ import { toSarif, artifactUriFor } from './sarif.mjs';
 import { formatMarkdown } from './markdown.mjs';
 import { formatHtml } from './html.mjs';
 import { initProject, saveRun, DOMAINS_FILE, REPORTS_DIR } from './project.mjs';
+import { RUN_COMMAND } from './meta.mjs';
 import { bulkSenderReadiness, formatReadiness } from './readiness.mjs';
 import { compareReports, compareExitCode, formatComparison } from './compare.mjs';
 
@@ -123,7 +124,7 @@ export async function run(argv, { checks = CHECKS, out = console.log, err = cons
     const { created, skipped } = initProject(fs);
     for (const f of created) out(`created ${f}`);
     for (const f of skipped) out(`kept existing ${f}`);
-    out(`\nNext: put your domains in ${DOMAINS_FILE}, then run: secops run`);
+    out(`\nNext: put your domains in ${DOMAINS_FILE}, then run: ${RUN_COMMAND} run\n(If you installed the command: secops run)`);
     return 0;
   }
   const projectMode = positionals[0] === 'run';

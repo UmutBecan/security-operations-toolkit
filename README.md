@@ -3,15 +3,15 @@
 [![test](https://github.com/UmutBecan/security-operations-toolkit/actions/workflows/test.yml/badge.svg)](https://github.com/UmutBecan/security-operations-toolkit/actions/workflows/test.yml)
 
 Small, **defensive, read-only** checks for the external security posture of a
-domain: email authentication (SPF, DMARC, MTA-STS, TLS-RPT, and DKIM for selectors you name), TLS certificates and
-HTTP security headers. Runs one domain or a whole list and reports as text, JSON, Markdown or SARIF for GitHub
+domain: email authentication (SPF, DMARC, MTA-STS, TLS-RPT, and DKIM for selectors you name), TLS certificates,
+HTTP security headers, name servers, CAA and `security.txt`. Runs one domain or a whole list and reports as text, JSON, Markdown or SARIF for GitHub
 code scanning.
 
 Built for operations teams who want a quick, scriptable answer to
 *"is anything obviously wrong with this domain?"*, with a clear reason and a
 remediation hint for every finding.
 
-**In plain words.** This is a command that looks at a domain name from the outside, the way anyone on the internet could, and tells you whether its email protection, website certificate and security headers look right. It changes nothing and needs no password. Each problem it finds comes with a reason and a suggested fix.
+**In plain words.** This is a command that looks at a domain name from the outside, the way anyone on the internet could, and tells you whether its email protection, website certificate, security headers and DNS basics look right. It changes nothing and needs no password. Each problem it finds comes with a reason and a suggested fix.
 
 **Run it now — no install, no dependencies (Node.js 20+):**
 
@@ -36,9 +36,9 @@ Two more checks run with `all`: `dns` (two or more name servers, CAA, reverse DN
 (`security.txt`, RFC 9116). To track remediation over time, save a report with `--json` each week and compare:
 
 ```bash
-secops all --file domains.txt --json > week-1.json
-secops all --file domains.txt --json > week-2.json
-secops compare week-1.json week-2.json   # fixed / new / still open; exit 2 if something new and serious appeared
+npx github:UmutBecan/security-operations-toolkit all --file domains.txt --json > week-1.json
+npx github:UmutBecan/security-operations-toolkit all --file domains.txt --json > week-2.json
+npx github:UmutBecan/security-operations-toolkit compare week-1.json week-2.json   # fixed / new / still open; exit 2 if something new and serious appeared
 ```
 
 The answer is `READY`, `NOT READY` or `CANNOT TELL`. DKIM cannot be listed from DNS, so the toolkit checks the default
@@ -73,13 +73,11 @@ Full sample output: [examples/example.com.txt](examples/example.com.txt)
 Pin a release tag so results do not change under you:
 
 ```bash
-npx --yes github:UmutBecan/security-operations-toolkit#v1.3.0 all example.com
+npx --yes github:UmutBecan/security-operations-toolkit#v1.3.1 all example.com
 ```
 
-Output below was captured on 2026-11-17 with Node.js v26.13.0 by running `node bin/secops.mjs all <domain>`
-from the v1.1.0 source tree (exit code `0` for both). Certificate day counts and live DNS/HTTP data change over time.
-The latest release is v1.3.0 (see [CHANGELOG](CHANGELOG.md)); it adds the `dns` and `disclosure` checks and `init`, `run` and `compare`,
-so the output above does not show them.
+Output below was captured on 2026-12-23 with v1.3.1 and Node.js v26.13.0 by running `node bin/secops.mjs all <domain>`
+(exit code `0` for both). Certificate day counts and live DNS/HTTP data change over time.
 
 `example.com`:
 
@@ -99,10 +97,21 @@ Target: example.com
   PASS  Policy p=reject
   WARN  No aggregate reporting address (rua)
         → Add rua=mailto:<address> to receive aggregate reports.
+[MTA-STS]
+  INFO  MTA-STS not published
+        No "v=STSv1" TXT record at _mta-sts.<domain> (RFC 8461 section 3.1).
+        → Optional hardening: publish an MTA-STS policy (start with mode=testing and a TLS-RPT record) so sending servers require TLS to your MX hosts.
+[TLS-RPT]
+  INFO  TLS-RPT not published
+        No "v=TLSRPTv1" TXT record at _smtp._tls.<domain> (RFC 8460 section 3).
+        → Optional: publish "v=TLSRPTv1; rua=mailto:<address>" to receive daily reports about TLS failures when other servers deliver to you.
+[DKIM]
+  INFO  DKIM not evaluated (no selector given)
+        DKIM selectors cannot be enumerated from DNS, so a missing DKIM record cannot be proven. Pass --dkim-selector <s1,s2> to check known selectors.
 [TLS]
   PASS  Certificate chain and hostname are trusted
-  PASS  Certificate valid for 39 more day(s)
-        valid to Dec 25 22:56:35 2026 GMT; issuer SSL Corporation
+  PASS  Certificate valid for 61 more day(s)
+        valid to Feb 22 23:53:08 2027 GMT; issuer SSL Corporation
   PASS  Negotiated TLSv1.3
 [HEADERS]
   INFO  Final response 200 from https://example.com/
@@ -114,8 +123,22 @@ Target: example.com
   WARN  No clickjacking protection
         → Add CSP "frame-ancestors 'self'" or "X-Frame-Options: DENY".
   INFO  Referrer-Policy not set (browser default applies)
+[DNS]
+  PASS  2 name servers
+        hera.ns.cloudflare.com, elliott.ns.cloudflare.com
+  INFO  No CAA record: any certificate authority may issue for this domain
+        → Publish a CAA record that lists only the certificate authorities you use (RFC 8659), e.g. 0 issue "letsencrypt.org".
+[DISCLOSURE]
+  INFO  No security.txt: researchers have no published way to report a vulnerability
+        → Publish /.well-known/security.txt with Contact and Expires fields (RFC 9116).
 
-Summary: 5 pass · 5 warn · 0 fail · 6 info · 0 error
+Summary: 6 pass · 5 warn · 0 fail · 11 info · 0 error
+
+Bulk-sender readiness (Gmail, Yahoo, Outlook; senders above ~5,000 messages a day): CANNOT TELL
+  OK       SPF    record present
+  UNKNOWN  DKIM   not checked: DKIM keys cannot be listed from DNS, so pass --dkim-selector <name>
+  OK       DMARC  record present
+  Not checked: Alignment, sending volume, complaint rate, one-click unsubscribe and reverse DNS.
 
 Next: continuous monitoring and change alerts for example.com → https://korantix.io/en?domain=example.com
 ```
@@ -130,7 +153,7 @@ Target: github.com
         0 github-com.mail.protection.outlook.com
 [SPF]
   INFO  SPF record
-        v=spf1 ip4:192.30.252.0/22 include:spf.protection.outlook.com include:_netblocks.google.com include:_netblocks2.google.com include:mail.zendesk.com include:_spf.salesforce.com include:servers.mcsv.net include:mktomail.com include:sendgrid.net ip4:62.253.227.114 ip4:166.78.69.169 ip4:166.78.69.170 ip4:166.78.71.131 ~all
+        v=spf1 ip4:192.30.252.0/22 ip4:172.170.10.240/28 ip4:40.78.162.192/28 ip4:172.170.3.48/28 include:spf.protection.outlook.com include:_netblocks.google.com include:_netblocks2.google.com include:mail.zendesk.com include:_spf.salesforce.com include:servers.mcsv.net include:mktomail.com include:sendgrid.net ip4:62.253.227.114 ip4:166.78.69.169 ip4:166.78.69.170 ip4:166.78.71.131 ~all
   PASS  "~all" softfail policy
   INFO  8 DNS-querying terms at top level (limit 10; nested includes not counted)
 [DMARC]
@@ -140,9 +163,26 @@ Target: github.com
   INFO  Legacy "pct=100" tag — removed in RFC 9989 and ignored by receivers that follow it
         pct=100 equals the default, so behaviour is unchanged.
         → Remove pct. To keep a policy in test mode use t=y (RFC 9989 section 4.7: failing mail is handled one level below the published policy); omit t or use t=n to enforce fully.
+[MTA-STS]
+  INFO  MTA-STS not published
+        No "v=STSv1" TXT record at _mta-sts.<domain> (RFC 8461 section 3.1).
+        → Optional hardening: publish an MTA-STS policy (start with mode=testing and a TLS-RPT record) so sending servers require TLS to your MX hosts.
+[TLS-RPT]
+  INFO  TLS-RPT not published
+        No "v=TLSRPTv1" TXT record at _smtp._tls.<domain> (RFC 8460 section 3).
+        → Optional: publish "v=TLSRPTv1; rua=mailto:<address>" to receive daily reports about TLS failures when other servers deliver to you.
+[DKIM]
+  INFO  Mail is hosted at Microsoft 365 (seen in MX and SPF); checked its default DKIM selector(s): selector1, selector2
+        Providers publish DKIM under well-known selector names. This is a convention, not proof: pass --dkim-selector to check the selectors you actually use.
+  WARN  DKIM RSA key for "selector1" is 1024 bits
+        RFC 8301 section 3.2: signers SHOULD use RSA keys of at least 2048 bits.
+        → Rotate to a 2048-bit key under a new selector.
+  INFO  No DKIM key record at selector "selector2"
+        No DKIM TXT record at selector2._domainkey.github.com. This only shows that this selector is not published; DKIM cannot be enumerated from DNS, so other selectors may exist.
+        → Check the selector name against a DKIM-Signature header (s=) of a real message, or publish the key at this name.
 [TLS]
   PASS  Certificate chain and hostname are trusted
-  PASS  Certificate valid for 72 more day(s)
+  PASS  Certificate valid for 35 more day(s)
         valid to Jan 27 23:59:59 2027 GMT; issuer Sectigo Limited
   PASS  Negotiated TLSv1.3
 [HEADERS]
@@ -153,8 +193,24 @@ Target: github.com
   PASS  X-Content-Type-Options: nosniff
   PASS  Clickjacking protection (frame-ancestors or X-Frame-Options)
   PASS  Referrer-Policy: origin-when-cross-origin, strict-origin-when-cross-origin
+[DNS]
+  PASS  8 name servers
+        dns1.p08.nsone.net, dns2.p08.nsone.net, dns3.p08.nsone.net, dns4.p08.nsone.net, ns-1283.awsdns-32.org, ns-1707.awsdns-21.co.uk, ns-421.awsdns-52.com, ns-520.awsdns-01.net
+  PASS  CAA record restricts certificate issuance
+        letsencrypt.org, sectigo.com, globalsign.com, digicert.com
+  PASS  MX github-com.mail.protection.outlook.com has matching reverse DNS
+        52.101.41.198 -> mail-byapr05cu00706.inbound.protection.outlook.com
+[DISCLOSURE]
+  PASS  security.txt present, with Contact and a future Expires
+        https://hackerone.com/github
 
-Summary: 10 pass · 0 warn · 0 fail · 6 info · 0 error
+Summary: 14 pass · 1 warn · 0 fail · 10 info · 0 error
+
+Bulk-sender readiness (Gmail, Yahoo, Outlook; senders above ~5,000 messages a day): READY
+  OK       SPF    record present
+  OK       DKIM   key found, but shorter than 2048 bits (rotate it)
+  OK       DMARC  record present
+  Not checked: Alignment, sending volume, complaint rate, one-click unsubscribe and reverse DNS.
 
 Next: continuous monitoring and change alerts for github.com → https://korantix.io/en?domain=github.com
 ```
@@ -300,12 +356,19 @@ src/domain.mjs         input validation (bare domain names only)
 src/batch.mjs          domain-list parsing, bounded concurrency
 src/checks/mail.mjs    MX, SPF, DMARC, MTA-STS, TLS-RPT, DKIM ─┐
 src/checks/tls.mjs     certificate, TLS                         ├─ lookup → evaluate → findings
-src/checks/headers.mjs HTTP headers                            ─┘
+src/checks/headers.mjs HTTP headers                             │
+src/checks/dns.mjs     name servers, CAA, reverse DNS of MX     │
+src/checks/disclosure.mjs security.txt (RFC 9116)              ─┘
+src/checks/dkim.mjs, mta-sts.mjs  used by mail.mjs
 src/netsafe.mjs        SSRF guard for the MTA-STS policy fetch
 src/rules.mjs          stable rule ids and help text
 src/report.mjs         text output, exit code
 src/sarif.mjs          SARIF 2.1.0 (GitHub code scanning)
 src/markdown.mjs       management-readable report
+src/html.mjs           single-file HTML report
+src/project.mjs        init and run: starter folder, dated reports
+src/compare.mjs        fixed / new / still open between two reports
+src/readiness.mjs      bulk-sender readiness (Gmail, Yahoo, Outlook)
 ```
 
 Every check is split into a **lookup** (network) and a pure **evaluate** function
@@ -319,15 +382,22 @@ Every check is split into a **lookup** (network) and a pure **evaluate** functio
 
 ## Usage
 
+From a clone. Without one, replace `node bin/secops.mjs` with `npx github:UmutBecan/security-operations-toolkit`.
+
 ```bash
 node bin/secops.mjs all example.com
 node bin/secops.mjs mail example.com
 node bin/secops.mjs tls example.com
 node bin/secops.mjs headers example.com --json
+node bin/secops.mjs dns example.com
+node bin/secops.mjs disclosure example.com
 node bin/secops.mjs all example.com --no-hint   # omit the closing "Next:" line of the text report
 node bin/secops.mjs mail example.com --dkim-selector s1,selector2   # also check DKIM keys you know exist
 node bin/secops.mjs all --file domains.txt      # many domains, see "For pipelines"
 node bin/secops.mjs all example.com --format markdown
+node bin/secops.mjs init                        # domains.txt and a weekly workflow in this folder
+node bin/secops.mjs run                         # check domains.txt, save dated reports, show what changed
+node bin/secops.mjs compare old.json new.json   # what was fixed, what is new, what is still open
 node bin/secops.mjs --help
 ```
 
@@ -416,4 +486,10 @@ npm test     # no network required
 
 ---
 
-Need continuous multi-domain monitoring, executive PDF reports, and automated DMARC enforcement alerts? Visit **https://korantix.io**
+Not covered: DNSSEC, DANE/TLSA and BIMI. For those, see [checkdmarc](https://github.com/domainaware/checkdmarc).
+
+Need daily monitoring of your domains, email alerts on changes and PDF reports? See [korantix.io](https://korantix.io) (paid plans).
+
+## Author
+
+[Umut Becan](https://github.com/UmutBecan), IT infrastructure and security. Questions or work enquiries: [LinkedIn](https://www.linkedin.com/in/umutbecan).

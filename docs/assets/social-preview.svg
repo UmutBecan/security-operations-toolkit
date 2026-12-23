@@ -15,7 +15,7 @@
   <rect x="0" y="0" width="1280" height="640" fill="#ffffff"/>
   <text class="sans title" x="80" y="130">security-operations-toolkit</text>
   <text class="sans sub" x="80" y="182">Is anything obviously wrong with this domain?</text>
-  <text class="sans sub" x="80" y="222">Read-only email, TLS and header checks from the command line.</text>
+  <text class="sans sub" x="80" y="222">Read-only email, TLS, header, DNS and security.txt checks.</text>
   <line class="rule" x1="80" y1="270" x2="1200" y2="270"/>
   <line class="rule" x1="80" y1="330" x2="1200" y2="330"/>
   <line class="rule" x1="80" y1="390" x2="1200" y2="390"/>
