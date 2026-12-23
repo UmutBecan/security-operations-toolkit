@@ -173,6 +173,8 @@ npx github:UmutBecan/security-operations-toolkit run    # checks the domains, sa
 
 Put the customer's domains in `domains.txt`. `init` does not write a `.gitignore`: if the folder is a Git repository, keep it private and add `reports/` to its `.gitignore`. Each later `run` in the same folder is a one-command status report: what was fixed, what is new, what is still open. The weekly workflow needs `domains.txt` committed and starts from a clean checkout each time, so in CI it reports the current state only. `reports/latest.html` can be mailed or opened from a file share as it is.
 
+The generated `.github/workflows/secops-weekly.yml` pins every action to a commit SHA and the toolkit to the release tag of the version that ran `init`. Updating those pins is up to you: `init` never overwrites the file, so delete it and run `init` again. In a private repository also add `actions: read` under `permissions`, which the SARIF upload needs there.
+
 ## For pipelines
 
 Check a list of domains, fail or alert on the worst result, and get findings into GitHub code scanning.
