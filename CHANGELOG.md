@@ -6,6 +6,7 @@
 - `init` and the README told you to run `secops`, a command that exists only after a manual install. They now give the full `npx` command.
 - The generated weekly workflow uses Node.js 24 (20 reached end of life on 2026-04-30). The toolkit itself still runs on 20 or later.
 - README: the closing line promised a Korantix feature that does not exist; the check list, the file overview and the usage block now include `dns`, `disclosure`, `init`, `run` and `compare`; the sample output is from this version.
+- The flow diagram shows what `run` reads and saves, in a light, a dark and a phone version.
 
 ### Security
 - The workflow written by `secops init` and the two example workflows pin every action to a full commit SHA with a version comment. The generated workflow moves from `upload-sarif` v3 to v4 and from `checkout`/`setup-node` v4 to v6/v7, the majors the examples use.

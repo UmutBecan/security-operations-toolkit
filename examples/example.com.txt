@@ -1,4 +1,4 @@
-# Captured 2026-09-30 with: node bin/secops.mjs all example.com
+# Captured 2026-12-23 with v1.3.1: node bin/secops.mjs all example.com
 # Exit code: 0 (no fail findings)
 
 Target: example.com
@@ -16,10 +16,21 @@ Target: example.com
   PASS  Policy p=reject
   WARN  No aggregate reporting address (rua)
         → Add rua=mailto:<address> to receive aggregate reports.
+[MTA-STS]
+  INFO  MTA-STS not published
+        No "v=STSv1" TXT record at _mta-sts.<domain> (RFC 8461 section 3.1).
+        → Optional hardening: publish an MTA-STS policy (start with mode=testing and a TLS-RPT record) so sending servers require TLS to your MX hosts.
+[TLS-RPT]
+  INFO  TLS-RPT not published
+        No "v=TLSRPTv1" TXT record at _smtp._tls.<domain> (RFC 8460 section 3).
+        → Optional: publish "v=TLSRPTv1; rua=mailto:<address>" to receive daily reports about TLS failures when other servers deliver to you.
+[DKIM]
+  INFO  DKIM not evaluated (no selector given)
+        DKIM selectors cannot be enumerated from DNS, so a missing DKIM record cannot be proven. Pass --dkim-selector <s1,s2> to check known selectors.
 [TLS]
   PASS  Certificate chain and hostname are trusted
-  PASS  Certificate valid for 86 more day(s)
-        valid to Dec 25 22:56:35 2026 GMT; issuer SSL Corporation
+  PASS  Certificate valid for 61 more day(s)
+        valid to Feb 22 23:53:08 2027 GMT; issuer SSL Corporation
   PASS  Negotiated TLSv1.3
 [HEADERS]
   INFO  Final response 200 from https://example.com/
@@ -31,5 +42,21 @@ Target: example.com
   WARN  No clickjacking protection
         → Add CSP "frame-ancestors 'self'" or "X-Frame-Options: DENY".
   INFO  Referrer-Policy not set (browser default applies)
+[DNS]
+  PASS  2 name servers
+        hera.ns.cloudflare.com, elliott.ns.cloudflare.com
+  INFO  No CAA record: any certificate authority may issue for this domain
+        → Publish a CAA record that lists only the certificate authorities you use (RFC 8659), e.g. 0 issue "letsencrypt.org".
+[DISCLOSURE]
+  INFO  No security.txt: researchers have no published way to report a vulnerability
+        → Publish /.well-known/security.txt with Contact and Expires fields (RFC 9116).
 
-Summary: 5 pass · 5 warn · 0 fail · 6 info · 0 error
+Summary: 6 pass · 5 warn · 0 fail · 11 info · 0 error
+
+Bulk-sender readiness (Gmail, Yahoo, Outlook; senders above ~5,000 messages a day): CANNOT TELL
+  OK       SPF    record present
+  UNKNOWN  DKIM   not checked: DKIM keys cannot be listed from DNS, so pass --dkim-selector <name>
+  OK       DMARC  record present
+  Not checked: Alignment, sending volume, complaint rate, one-click unsubscribe and reverse DNS.
+
+Next: continuous monitoring and change alerts for example.com → https://korantix.io/en?domain=example.com

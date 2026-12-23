@@ -36,8 +36,8 @@ Two more checks run with `all`: `dns` (two or more name servers, CAA, reverse DN
 (`security.txt`, RFC 9116). To track remediation over time, save a report with `--json` each week and compare:
 
 ```bash
-npx github:UmutBecan/security-operations-toolkit all --file domains.txt --json > week-1.json
-npx github:UmutBecan/security-operations-toolkit all --file domains.txt --json > week-2.json
+npx --yes github:UmutBecan/security-operations-toolkit all --file domains.txt --json > week-1.json
+npx --yes github:UmutBecan/security-operations-toolkit all --file domains.txt --json > week-2.json
 npx github:UmutBecan/security-operations-toolkit compare week-1.json week-2.json   # fixed / new / still open; exit 2 if something new and serious appeared
 ```
 
@@ -220,7 +220,12 @@ Run it on a schedule in CI: [examples/github-actions/domain-check.yml](examples/
 
 ## New customer or project: two commands
 
-![Flow: secops init creates domains.txt and a weekly workflow; secops run checks every domain and saves reports/latest.html plus a dated JSON; the next run in the same folder lists what was fixed, what is new and what is still open.](docs/flow.svg)
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/assets/flow-narrow-dark.svg">
+  <source media="(max-width: 600px)" srcset="docs/assets/flow-narrow-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-dark.svg">
+  <img alt="init creates domains.txt and a weekly workflow. run reads domains.txt, checks each domain against public DNS and the domain's own HTTPS site, and saves an HTML report, a SARIF file and a dated JSON file in the reports folder. The next run in the same folder compares its result with the previous JSON file and lists what was fixed, what is new and what is still open." src="docs/assets/flow-light.svg" width="880">
+</picture>
 
 ```bash
 npx github:UmutBecan/security-operations-toolkit init   # creates domains.txt and a weekly workflow
@@ -403,11 +408,12 @@ node bin/secops.mjs --help
 
 | Option | Meaning |
 |---|---|
-| `--format <f>` | `text` (default), `json`, `sarif` or `markdown`. `--json` is an alias of `--format json`. |
+| `--format <f>` | `text` (default), `json`, `sarif`, `markdown` or `html`. `--json` is an alias of `--format json`. |
 | `--file <path>` | Check every domain in a file: one per line, `#` comments and blank lines ignored, duplicates removed, each line validated like a single domain. `-` reads stdin. |
 | `--concurrency <n>` | Domains checked in parallel (default 4, max 16). |
 | `--skip-invalid` | With `--file`, warn about invalid lines and continue. Default: exit `1` before checking anything. |
 | `--dkim-selector s1,s2` | Also check `<selector>._domainkey.<domain>` (`mail`, `all`). Without it DKIM is reported as *not evaluated*, never as missing: selectors cannot be enumerated from DNS. |
+| `--no-fail` | With `run`: exit `0` even when findings fail. The reports are still written. |
 | `--no-hint` | Omit the one-line next-step hint of a single-domain text report. |
 
 The text report ends with one `Next:` line pointing to continuous monitoring; `--no-hint` removes it and it is
