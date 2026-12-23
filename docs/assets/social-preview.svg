@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-labelledby="t d">
   <title id="t">security-operations-toolkit</title>
-  <desc id="d">Command and real output: npx github:UmutBecan/security-operations-toolkit yourdomain.com reports bulk-sender readiness READY, with SPF record present, DKIM key found but shorter than 2048 bits, and DMARC record present. Read-only, no dependencies.</desc>
+  <desc id="d">Command and real output: npx github:UmutBecan/security-operations-toolkit github.com reports bulk-sender readiness READY, with SPF record present, DKIM key found but shorter than 2048 bits, and DMARC record present. Read-only, no dependencies.</desc>
   <style>
     .sans { font-family: Bahnschrift, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
     .mono { font-family: "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, monospace; }
@@ -15,14 +15,14 @@
   <rect x="0" y="0" width="1280" height="640" fill="#ffffff"/>
   <text class="sans title" x="80" y="130">security-operations-toolkit</text>
   <text class="sans sub" x="80" y="182">Is anything obviously wrong with this domain?</text>
-  <text class="sans sub" x="80" y="222">Read-only email, TLS and header checks from the command line.</text>
+  <text class="sans sub" x="80" y="222">Read-only email, TLS, header, DNS and security.txt checks.</text>
   <line class="rule" x1="80" y1="270" x2="1200" y2="270"/>
   <line class="rule" x1="80" y1="330" x2="1200" y2="330"/>
   <line class="rule" x1="80" y1="390" x2="1200" y2="390"/>
   <line class="rule" x1="80" y1="450" x2="1200" y2="450"/>
   <line class="rule" x1="80" y1="510" x2="1200" y2="510"/>
   <line class="rule" x1="80" y1="570" x2="1200" y2="570"/>
-  <text class="mono cmd" x="80" y="310" style="font-size:26px">npx github:UmutBecan/security-operations-toolkit yourdomain.com</text>
+  <text class="mono cmd" x="80" y="310" style="font-size:26px">npx github:UmutBecan/security-operations-toolkit github.com</text>
   <circle cx="98" cy="360" r="14" fill="#09622a"/>
   <path d="M91 360 L96.5 365.5 L106 354" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
   <text class="mono cmd" x="136" y="370">SPF</text>

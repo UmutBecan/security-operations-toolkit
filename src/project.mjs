@@ -2,13 +2,13 @@
 // saves a dated JSON and HTML report, and compares it with the previous run so the owner sees what was fixed
 // and what is new without reading anything. All file access is injected so this stays testable offline.
 import { compareReports, formatComparison } from './compare.mjs';
-import { VERSION } from './meta.mjs';
+import { RUN_COMMAND, VERSION } from './meta.mjs';
 
 export const DOMAINS_FILE = 'domains.txt';
 export const REPORTS_DIR = 'reports';
 
 const DOMAINS_TEMPLATE = `# One domain per line. Lines starting with "#" are ignored.
-# Replace the example below with the customer's domains, then run:  secops run
+# Replace the example below with the customer's domains, then run:  ${RUN_COMMAND} run
 example.com
 `;
 
@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
+          node-version: 24
       - run: npx --yes github:UmutBecan/security-operations-toolkit#v${VERSION} run --no-fail
       - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()

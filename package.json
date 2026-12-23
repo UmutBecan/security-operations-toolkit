@@ -1,6 +1,6 @@
 {
   "name": "security-operations-toolkit",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Small, defensive, read-only checks for domain, email and web security posture.",
   "keywords": [
     "dmarc",
