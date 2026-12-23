@@ -2,6 +2,7 @@
 // saves a dated JSON and HTML report, and compares it with the previous run so the owner sees what was fixed
 // and what is new without reading anything. All file access is injected so this stays testable offline.
 import { compareReports, formatComparison } from './compare.mjs';
+import { VERSION } from './meta.mjs';
 
 export const DOMAINS_FILE = 'domains.txt';
 export const REPORTS_DIR = 'reports';
@@ -24,16 +25,18 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 20
-      - run: npx --yes github:UmutBecan/security-operations-toolkit run --no-fail
-      - uses: github/codeql-action/upload-sarif@v3
+      - run: npx --yes github:UmutBecan/security-operations-toolkit#v${VERSION} run --no-fail
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         with:
           sarif_file: reports/latest.sarif
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: secops-report

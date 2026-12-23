@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Security
+- The workflow written by `secops init` and the two example workflows pin every action to a full commit SHA with a version comment. The generated workflow moves from `upload-sarif` v3 to v4 and from `checkout`/`setup-node` v4 to v6/v7, the majors the examples use.
+- The generated workflow pins the toolkit to the release tag of the version that wrote it (read from `package.json`); before, it ran the default branch.
+- Checkout no longer keeps the token in the Git configuration, and `domain-check.yml` gives its token no permission.
+- An existing `.github/workflows/secops-weekly.yml` is never overwritten: delete it and run `secops init` again to get the pinned one.
+
 ## v1.3.0 — 2026-12-23
 
 ### Fixed (documentation)
