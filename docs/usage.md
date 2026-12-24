@@ -2,7 +2,9 @@
 
 The commands below run from a clone. Without one, replace `node bin/secops.mjs` with
 `npx github:UmutBecan/security-operations-toolkit`. To keep results stable, pin a release tag by adding `#<tag>`
-to that address. The package is not on npm, and the npm name `secops` belongs to someone else.
+to that address. That form needs Git; without Git use
+`npx https://github.com/UmutBecan/security-operations-toolkit/archive/refs/tags/v1.4.0.tar.gz`.
+The package is not on npm, and the npm name `secops` belongs to someone else.
 
 ```bash
 node bin/secops.mjs example.com                  # every check

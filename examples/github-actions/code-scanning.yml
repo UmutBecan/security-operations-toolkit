@@ -38,7 +38,7 @@ jobs:
       - name: Check domains
         run: |
           code=0
-          npx --yes github:UmutBecan/security-operations-toolkit#v1.3.1 all --file domains.txt --format sarif > secops.sarif || code=$?
+          npx --yes github:UmutBecan/security-operations-toolkit#v1.4.0 all --file domains.txt --format sarif > secops.sarif || code=$?
           if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
       - name: Upload SARIF to code scanning
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7

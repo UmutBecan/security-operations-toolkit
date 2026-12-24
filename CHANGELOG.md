@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.4.0 — 2026-12-24
 
 ### Added
 - GitHub Action (`action.yml`): checks domains, compares with the previous run and keeps one issue. Not yet run on GitHub.
@@ -11,6 +11,8 @@
 - The text report starts with a verdict and the problems to fix first.
 - The `Next:` line appears only when a certificate is expired or close to expiry.
 - README is shorter; usage details moved to `docs/usage.md`.
+- README and usage page give a command that works without Git: `npx` with the release archive address.
+- The example workflows use this release.
 
 ### Fixed
 - `compare` and `run` listed a problem as fixed when the newer run could not look (DNS timeout, failed connection, skipped check, selector or domain, duplicated, invalid or removed record), when a certificate moved closer to expiry, or when the SPF or DMARC record was deleted. Such findings are now under "Could not re-check", or replaced by the newer one.

@@ -2,11 +2,11 @@
 
 [action.yml](../action.yml) checks your domains, compares the result with the last run and keeps one issue.
 
-Status: no release contains the action yet, and it has not been run on GitHub. Its logic has unit tests, and the
+Status: new in v1.4.0, and not yet run on GitHub. Its logic has unit tests, and the
 entry point was run locally against a stand-in for the GitHub API.
 
-Example: [examples/github-actions/weekly-watch.yml](../examples/github-actions/weekly-watch.yml). Replace the
-placeholder pin with the commit SHA of a release that has `action.yml`.
+Example: [examples/github-actions/weekly-watch.yml](../examples/github-actions/weekly-watch.yml). It is
+pinned to a commit SHA that contains the action.
 
 The action runs the toolkit from its own checkout; it downloads no package. It needs Node.js 20 or later on the
 runner. It uses `actions/download-artifact` and `actions/upload-artifact`, pinned to commit SHAs.
