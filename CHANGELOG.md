@@ -12,6 +12,12 @@
 - The `Next:` line appears only when a certificate is expired or close to expiry.
 - README is shorter; usage details moved to `docs/usage.md`.
 
+### Fixed
+- `compare` and `run` listed a problem as fixed when the newer run could not look (DNS timeout, failed connection, skipped check) or when a certificate moved closer to expiry. Such findings are now under "Could not re-check", or replaced by the newer one.
+- Bulk-sender readiness said READY for a DMARC record with a missing or invalid policy. It is now NOT READY, or CANNOT TELL when a valid `rua` makes RFC 9989 receivers act as if `p=none`.
+- An invalid `sp` or `np` makes the whole DMARC policy invalid (RFC 9989 section 4.10.1). `p=reject` was still reported as a pass.
+- A subdomain without its own DMARC record got the nearest parent record. It now gets the record of the Organizational Domain, including `psd`, and `np` for subdomains that do not exist (RFC 9989 section 4.10). The walk therefore always asks up to the top-level domain.
+
 ## v1.3.1 — 2026-12-23
 
 ### Fixed

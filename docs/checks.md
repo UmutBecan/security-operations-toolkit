@@ -28,11 +28,12 @@ they never change meaning (see `src/rules.mjs`). Status mapping to SARIF levels:
 | `spf/void-lookups` | More than 2 lookups return no records | warn |
 | `spf/ptr` | `ptr` mechanism (deprecated) | warn |
 | `dmarc/missing` | No DMARC record at `_dmarc.<domain>` or, via the RFC 9989 §4.10 tree walk, at a parent | fail |
-| `dmarc/record` | Record found (inherited records are labelled and judged by `sp`, else `p`) | info |
+| `dmarc/record` | Record found (inherited records are labelled and judged by `sp`, or `np` when the subdomain does not exist, else `p`) | info |
 | `dmarc/multiple` | More than one DMARC record | fail |
 | `dmarc/policy-reject`, `dmarc/policy-quarantine` | `p=reject` / `p=quarantine` | pass |
 | `dmarc/policy-none` | `p=none` | warn |
-| `dmarc/policy-invalid` | Missing or invalid `p=` | fail |
+| `dmarc/policy-invalid` | Missing or invalid `p=`, or an invalid `sp=` or `np=` | fail |
+| `dmarc/policy-fallback-none` | Invalid policy with a valid `rua`: RFC 9989 receivers act as if `p=none` (§4.10.1) | info |
 | `dmarc/legacy-pct` | Legacy `pct` below 100 (removed in RFC 9989, ignored by its receivers) / `pct=100` | warn / info |
 | `dmarc/test-mode` | `t=y` with `quarantine`/`reject` (RFC 9989 test mode) | warn |
 | `dmarc/test-mode-noop`, `dmarc/invalid-t` | `t=y` with `p=none` / an invalid `t` value | info / warn |
@@ -40,8 +41,10 @@ they never change meaning (see `src/rules.mjs`). Status mapping to SARIF levels:
 | `<check>/lookup-error` | The DNS query failed | error |
 
 **DMARC discovery:** `_dmarc.<domain>` first, then the parent names of the RFC 9989 section 4.10 DNS tree walk
-(at most 8 lookups; names with more than 8 labels are shortened to 7). The nearest valid record wins; a name with
-several DMARC records contributes none. The `np` tag (non-existent subdomains) is not evaluated.
+(at most 8 lookups; names with more than 8 labels are shortened to 7). The walk stops at `psd=n` or
+`psd=y`. The record of the Organizational Domain applies: the one with `psd=n`, else the one directly below a `psd=y`
+name, else the one with the fewest labels. Without one, the `psd=y` record itself applies. A name with several DMARC
+records contributes none. A domain does not exist when DNS answers NXDOMAIN; only then is `np` used.
 
 **SPF lookup count (RFC 7208 section 4.6.4):** the terms `include`, `a`, `mx`, `ptr`, `exists` and `redirect=` are
 counted, and `include:` and `redirect=` targets are read and counted too. The number is the worst case: a sender that
@@ -191,3 +194,10 @@ One read-only `GET https://<domain>/.well-known/security.txt` (RFC 9116).
 `secops compare <older.json> <newer.json>` reads two `--json` reports and lists the findings (status warn, fail or error)
 that were fixed, are new, or are still open. A finding is identified by domain, rule id and key. Exit `0`, or `2` when a
 new `fail` or `error` appeared; invalid input exits `1`.
+
+An old finding is listed under "Could not re-check", not "Fixed", when the newer run did not look: the lookup or
+connection failed, or that check was not part of the run. Only two reports are compared, so a later run no longer knows
+about it. All findings of a domain that left the list count as fixed.
+
+GitHub code scanning does its own comparison of SARIF files by rule id. A failed lookup has its own rule id, so an
+earlier alert may be closed there until the next successful run.

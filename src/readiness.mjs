@@ -22,6 +22,8 @@ function dmarcItem(set) {
   if (set.has('dmarc/missing')) return { name: 'DMARC', ok: false, note: 'no DMARC record (p=none is enough to start)' };
   if (set.has('dmarc/multiple')) return { name: 'DMARC', ok: false, note: 'more than one DMARC record (invalid)' };
   if (set.has('dmarc/lookup-error')) return { name: 'DMARC', ok: null, note: 'DNS lookup failed' };
+  if (set.has('dmarc/policy-fallback-none')) return { name: 'DMARC', ok: null, note: 'invalid policy: RFC 9989 receivers act as if p=none, others may ignore the record' };
+  if (set.has('dmarc/policy-invalid')) return { name: 'DMARC', ok: false, note: 'invalid policy and no valid rua, so receivers ignore the record' };
   if (set.has('dmarc/record')) return { name: 'DMARC', ok: true, note: 'record present' };
   return { name: 'DMARC', ok: null, note: 'not evaluated' };
 }

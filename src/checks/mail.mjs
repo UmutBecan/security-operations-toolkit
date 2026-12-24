@@ -30,6 +30,18 @@ export async function lookupMx(name) {
   }
 }
 
+// False only for NXDOMAIN, the RFC 9989 section 3.2.13 meaning of a non-existent domain. A name without records exists.
+export async function domainExists(name) {
+  try {
+    await dns.resolveTxt(name);
+    return true;
+  } catch (err) {
+    if (err.code === 'ENOTFOUND') return false;
+    if (err.code === 'ENODATA') return true;
+    throw err;
+  }
+}
+
 // A/AAAA lookup, used only to evaluate RFC 5321 section 5.1 "implicit MX" when a domain has no MX records.
 export async function lookupAddresses(name) {
   const one = async (fn) => {
@@ -163,21 +175,40 @@ export function treeWalkTargets(domain) {
 }
 
 // RFC 9989 section 4.10.1 policy discovery. `lookup` is injectable so the walk is testable offline.
-// Nearest valid record wins; a target with several DMARC records yields none (discarded, steps 2 and 6).
+// The Author Domain's own record wins. Otherwise the record of the Organizational Domain applies, or else the one of
+// the Public Suffix Domain (psd=y). A target with several DMARC records yields none (discarded, steps 2 and 6).
 export async function discoverDmarc(domain, lookup = lookupTxt) {
   const queried = [`_dmarc.${domain}`];
   const own = (await lookup(queried[0])).filter(isDmarcRecord);
   if (own.length > 0) return { records: own, name: domain, inherited: false, queried };
+  const inherit = (hit) => ({ records: [hit.record], name: hit.target, inherited: true, queried });
+  let last = null; // the valid record with the fewest labels so far
   for (const target of treeWalkTargets(domain)) {
     const name = `_dmarc.${target}`;
     queried.push(name);
     const found = (await lookup(name)).filter(isDmarcRecord);
-    if (found.length === 1) return { records: found, name: target, inherited: true, queried };
+    if (found.length !== 1) continue;
+    const hit = { target, record: found[0] };
+    const psd = (parseTags(hit.record).psd || '').toLowerCase();
+    if (psd === 'n') return inherit(hit);
+    if (psd === 'y') {
+      // The Organizational Domain is one label below the PSD (section 4.10.2). Records further down do not apply.
+      const org = domain.split('.').slice(-(target.split('.').length + 1)).join('.');
+      return inherit(last?.target === org ? last : hit);
+    }
+    last = hit;
   }
-  return { records: [], name: null, inherited: false, queried };
+  return last ? inherit(last) : { records: [], name: null, inherited: false, queried };
 }
 
-export function evaluateDmarc(txtRecords, { inheritedFrom, queried } = {}) {
+const POLICIES = new Set(['none', 'quarantine', 'reject']);
+const isPolicy = (v) => POLICIES.has((v ?? '').toLowerCase());
+// At least one reporting URI: a scheme and something after it; a mailto: needs an address.
+const hasReportUri = (rua) => (rua || '').split(',').map((u) => u.trim())
+  .some((u) => (/^mailto:/i.test(u) ? /^mailto:[^\s@]+@[^\s@]+$/i.test(u) : /^[a-z][a-z0-9+.-]*:[^\s]+$/i.test(u)));
+
+// exists: false when the domain is known not to exist, so that an inherited "np" applies.
+export function evaluateDmarc(txtRecords, { inheritedFrom, queried, exists = true } = {}) {
   const dmarc = txtRecords.filter(isDmarcRecord);
   if (dmarc.length === 0) {
     const scope = queried && queried.length > 0
@@ -203,22 +234,34 @@ export function evaluateDmarc(txtRecords, { inheritedFrom, queried } = {}) {
   const out = [finding('dmarc', 'info',
     inherited ? `DMARC record inherited from _dmarc.${inheritedFrom}` : 'DMARC record',
     { id: 'dmarc/record', detail: record })];
-  // A record found on a parent applies to this subdomain through "sp", falling back to "p" (RFC 9989 section 4.10.1).
-  const polTag = inherited && tags.sp !== undefined ? 'sp' : 'p';
-  const polValue = tags[polTag];
-  const p = (polValue || '').toLowerCase();
+  // A record found on a parent applies to this subdomain through "sp" ("np" when the subdomain does not exist),
+  // falling back to "p" (RFC 9989 section 4.10.1).
+  let polTag = 'p';
+  if (inherited && tags.sp !== undefined) polTag = 'sp';
+  if (inherited && !exists && tags.np !== undefined) polTag = 'np';
+  // One invalid p, sp or np spoils the whole record: it acts as p=none with a valid rua, and not at all without one.
+  const invalid = ['p', 'sp', 'np'].filter((t) => (t === 'p' || tags[t] !== undefined) && !isPolicy(tags[t]));
+  const p = invalid.length > 0 ? 'none' : tags[polTag].toLowerCase();
 
-  if (p === 'reject') out.push(finding('dmarc', 'pass', `Policy ${polTag}=reject`, { id: 'dmarc/policy-reject' }));
+  if (invalid.length > 0) {
+    const fallback = hasReportUri(tags.rua);
+    out.push(finding('dmarc', 'fail', `Missing or invalid policy (${invalid.map((t) => `${t}=${tags[t] ?? ''}`).join(', ')})`, {
+      id: 'dmarc/policy-invalid',
+      detail: fallback ? undefined : 'The record has no valid rua either, so receivers apply no DMARC processing (RFC 9989 section 4.10.1).',
+      remediation: 'Set p=none, p=quarantine or p=reject. The optional sp and np tags take the same values.',
+    }));
+    if (fallback) {
+      out.push(finding('dmarc', 'info', 'Receivers that follow RFC 9989 act as if p=none was published', {
+        id: 'dmarc/policy-fallback-none',
+        detail: 'RFC 9989 section 4.10.1: an invalid policy with a valid rua is handled as p=none, so spoofed mail is not blocked.',
+      }));
+    }
+  } else if (p === 'reject') out.push(finding('dmarc', 'pass', `Policy ${polTag}=reject`, { id: 'dmarc/policy-reject' }));
   else if (p === 'quarantine') out.push(finding('dmarc', 'pass', `Policy ${polTag}=quarantine`, { id: 'dmarc/policy-quarantine' }));
-  else if (p === 'none') {
+  else {
     out.push(finding('dmarc', 'warn', `Policy ${polTag}=none — monitoring only, spoofed mail is not blocked`, {
       id: 'dmarc/policy-none',
       remediation: 'Move to quarantine, then reject, once reports show legitimate senders pass.',
-    }));
-  } else {
-    out.push(finding('dmarc', 'fail', `Missing or invalid policy (${polTag}=${polValue ?? ''})`, {
-      id: 'dmarc/policy-invalid',
-      remediation: 'Set p=none, p=quarantine or p=reject.',
     }));
   }
 
@@ -324,7 +367,7 @@ export function providerSelectors(mxHosts, spfRecord = '') {
 // discovered from DNS, so absence cannot be proven. `deps` makes every network call injectable for offline tests.
 export async function checkMail(domain, { dkimSelectors = [], deps = {} } = {}) {
   const d = {
-    lookupTxt, lookupMx, lookupAddresses, fetchPolicy: fetchMtaStsPolicy, ...deps,
+    lookupTxt, lookupMx, lookupAddresses, domainExists, fetchPolicy: fetchMtaStsPolicy, ...deps,
   };
   let mxHosts = [];
   const section = async (check, fn) => {
@@ -352,7 +395,12 @@ export async function checkMail(domain, { dkimSelectors = [], deps = {} } = {}) 
     }),
     section('dmarc', async () => {
       const found = await discoverDmarc(domain, d.lookupTxt);
-      return evaluateDmarc(found.records, { inheritedFrom: found.inherited ? found.name : undefined, queried: found.queried });
+      const needsExists = found.inherited && parseTags(found.records[0]).np !== undefined;
+      return evaluateDmarc(found.records, {
+        inheritedFrom: found.inherited ? found.name : undefined,
+        queried: found.queried,
+        exists: needsExists ? await d.domainExists(domain) : true,
+      });
     }),
     section('mta-sts', () => checkMtaSts(domain, { lookupTxt: d.lookupTxt, fetchPolicy: d.fetchPolicy, mxHosts })),
     section('tls-rpt', async () => evaluateTlsRpt(await d.lookupTxt(`_smtp._tls.${domain}`))),

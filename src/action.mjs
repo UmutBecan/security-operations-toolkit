@@ -1,11 +1,10 @@
 // Logic of the GitHub Action (action.yml): check domains, compare failures with the previous run, write a job
 // summary, and keep one issue up to date. The GitHub API, the checks and file access are injectable.
 import { run } from './cli.mjs';
-import { compareReports } from './compare.mjs';
+import { cannotTell, compareReports } from './compare.mjs';
 import { mdEscape } from './markdown.mjs';
 
 const STATE_FILE = 'state.json';
-const MAIL_CHECKS = new Set(['mx', 'spf', 'dmarc', 'mta-sts', 'tls-rpt', 'dkim']);
 const MAX_ROWS = 100;
 const ZWSP = '\u200b';
 
@@ -15,15 +14,6 @@ const failures = (report) => ({
   domains: (report?.domains ?? []).map((d) => ({ domain: d.domain, findings: d.findings.filter((f) => f.status === 'fail') })),
 });
 
-// True when the new result cannot show whether an old failure still exists.
-function cannotTell(old, findings) {
-  const has = (id) => findings.some((f) => f.id === id);
-  if (findings.some((f) => f.status === 'error' && (f.check === old.check || (f.check === 'mail' && MAIL_CHECKS.has(old.check))))) return true;
-  if (old.id === 'spf/lookup-limit') return has('spf/lookup-unknown') || has('spf/lookup-macro');
-  if (old.check === 'dkim') return has('dkim/not-evaluated');
-  return false;
-}
-
 // previous: the saved state of the last run, or null. current: a --json batch report.
 export function diffState(previous, current) {
   const listed = new Map(current.domains.map((d) => [d.domain, d.findings]));
@@ -32,8 +22,7 @@ export function diffState(previous, current) {
   before.domains = before.domains.filter((d) => listed.has(d.domain));
   const diff = compareReports(before, failures(current));
   const held = diff.fixed.filter((f) => cannotTell(f, listed.get(f.domain)));
-  const superseded = (f) => f.id === 'tls/expiring-soon' && listed.get(f.domain).some((x) => x.id === 'tls/expired');
-  const fixed = diff.fixed.filter((f) => !held.includes(f) && !superseded(f));
+  const fixed = diff.fixed.filter((f) => !held.includes(f));
   const state = {
     checkedAt: current.checkedAt,
     domains: current.domains.map((d) => ({
