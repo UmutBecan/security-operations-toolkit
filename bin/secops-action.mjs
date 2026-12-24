@@ -29,6 +29,7 @@ try {
     throw new Error('expected "find" or "watch"');
   }
 } catch (e) {
+  if (e.summary) appendFileSync(vars.GITHUB_STEP_SUMMARY, `${e.summary}\n`);
   console.error(`error: ${e.message}`);
   process.exitCode = 1;
 }

@@ -56,12 +56,14 @@ function section(title, list) {
   return lines.join('\n');
 }
 
-export function summaryMarkdown(diff, { first, issue }) {
+export function summaryMarkdown(diff, { first, issue, issueError }) {
+  let issueLine = issue ? `Issue updated: #${issue}` : 'No issue was created or changed.';
+  if (issueError) issueLine = `Issue could not be written: ${safe(issueError)}. This result was not saved.`;
   return [
     '## Domain watch',
     '',
     first ? 'No previous result was found, so every failure counts as new.' : 'Compared with the previous run.',
-    issue ? `Issue updated: #${issue}` : 'No issue was created or changed.',
+    issueLine,
     '',
     section('New and serious', diff.newSerious),
     section('Fixed', diff.fixed),
@@ -148,6 +150,7 @@ async function checkDomains(vars, io, checks) {
 }
 
 // io: { read(path), write(path, text) }. The state is written last, so a failed run is compared again next time.
+// If the issue cannot be written, the thrown error carries the job summary so the results are not lost.
 export async function watch(vars, { api = githubApi(vars), io, checks } = {}) {
   const stateName = checkStateName(vars.SECOPS_STATE_NAME);
   const current = await checkDomains(vars, io, checks);
@@ -156,7 +159,13 @@ export async function watch(vars, { api = githubApi(vars), io, checks } = {}) {
   try { previous = JSON.parse(io.read(statePath)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   const diff = diffState(previous, current);
   const runUrl = `${vars.GITHUB_SERVER_URL}/${vars.GITHUB_REPOSITORY}/actions/runs/${vars.GITHUB_RUN_ID}`;
-  const issue = await syncIssue({ api, repo: vars.GITHUB_REPOSITORY, stateName, diff, runUrl });
+  let issue;
+  try {
+    issue = await syncIssue({ api, repo: vars.GITHUB_REPOSITORY, stateName, diff, runUrl });
+  } catch (e) {
+    e.summary = summaryMarkdown(diff, { first: !previous, issueError: e.message });
+    throw e;
+  }
   const summary = summaryMarkdown(diff, { first: !previous, issue });
   io.write(statePath, JSON.stringify(diff.state));
   return { issue, summary, newSerious: diff.newSerious.length, fixed: diff.fixed.length };

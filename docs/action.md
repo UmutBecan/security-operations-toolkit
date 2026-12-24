@@ -38,7 +38,8 @@ out a domain list.
 - On the first run every failure is new.
 - A domain you remove from the list is not reported as fixed.
 
-The job summary is written on every run. The job does not fail because of findings.
+The job summary is written whenever the checks ran, also when the issue cannot be written. The job does not fail
+because of findings.
 
 ## Where the last result is kept, and why
 
@@ -53,7 +54,8 @@ Artifacts expire (90 days by default; your repository settings can change that).
 artifact, the next run counts every failure as new and updates the same issue. Only artifacts from the same branch of
 your repository are used.
 
-If the issue cannot be written, the job fails and nothing is saved, so the next run reports the change again.
+If the issue cannot be written, the job summary says so, the job fails and nothing is saved, so the next run reports
+the change again.
 
 ## Privacy
 
