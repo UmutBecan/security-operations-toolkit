@@ -1,7 +1,14 @@
-# Captured 2026-12-23 with v1.3.1: node bin/secops.mjs all example.com
+# Captured 2026-12-24 from this repository: node bin/secops.mjs all example.com
 # Exit code: 0 (no fail findings)
 
 Target: example.com
+Verdict: REVIEW. 5 warnings.
+Fix first:
+  WARN  [dmarc] No aggregate reporting address (rua)
+  WARN  [headers] Strict-Transport-Security missing
+  WARN  [headers] Content-Security-Policy missing
+  WARN  [headers] X-Content-Type-Options: nosniff missing
+  WARN  [headers] No clickjacking protection
 
 [MX]
   INFO  Null MX (RFC 7505) — domain explicitly accepts no mail
@@ -9,7 +16,7 @@ Target: example.com
   INFO  SPF record
         v=spf1 -all
   PASS  "-all" hardfail policy
-  INFO  0 DNS-querying terms at top level (limit 10; nested includes not counted)
+  INFO  0 DNS-querying terms in total, counting include: and redirect= (limit 10)
 [DMARC]
   INFO  DMARC record
         v=DMARC1;p=reject;sp=reject;adkim=s;aspf=s
@@ -29,7 +36,7 @@ Target: example.com
         DKIM selectors cannot be enumerated from DNS, so a missing DKIM record cannot be proven. Pass --dkim-selector <s1,s2> to check known selectors.
 [TLS]
   PASS  Certificate chain and hostname are trusted
-  PASS  Certificate valid for 61 more day(s)
+  PASS  Certificate valid for 60 more day(s)
         valid to Feb 22 23:53:08 2027 GMT; issuer SSL Corporation
   PASS  Negotiated TLSv1.3
 [HEADERS]
@@ -58,5 +65,3 @@ Bulk-sender readiness (Gmail, Yahoo, Outlook; senders above ~5,000 messages a da
   UNKNOWN  DKIM   not checked: DKIM keys cannot be listed from DNS, so pass --dkim-selector <name>
   OK       DMARC  record present
   Not checked: Alignment, sending volume, complaint rate, one-click unsubscribe and reverse DNS.
-
-Next: continuous monitoring and change alerts for example.com → https://korantix.io/en?domain=example.com

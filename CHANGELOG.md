@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- GitHub Action (`action.yml`): checks domains, compares with the previous run and keeps one issue. Not yet run on GitHub.
+
+### Changed
+- SPF lookups are counted through `include:` and `redirect=` (RFC 7208 section 4.6.4), with void lookups. When the total cannot be told, the report says so.
+- Bulk-sender readiness no longer marks an SPF record over the lookup limit as OK.
+- The text report starts with a verdict and the problems to fix first.
+- The `Next:` line appears only when a certificate is expired or close to expiry.
+- README is shorter; usage details moved to `docs/usage.md`.
+
 ## v1.3.1 — 2026-12-23
 
 ### Fixed

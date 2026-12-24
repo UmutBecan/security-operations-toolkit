@@ -25,6 +25,9 @@ domain name and never from user-supplied URLs. Apart from the redirects named be
 - when (and only when) a valid `_mta-sts.<domain>` TXT record exists, one HTTPS `GET`
   `https://mta-sts.<domain>/.well-known/mta-sts.txt`.
 
+The GitHub Action also calls the GitHub API of your repository with the workflow token, to find the previous result
+and to write one issue ([docs/action.md](docs/action.md)).
+
 ### MTA-STS policy fetch: SSRF controls
 
 The policy URL is the only place the toolkit fetches a host it constructed itself, so it is locked down
