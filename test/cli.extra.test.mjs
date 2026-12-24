@@ -49,13 +49,11 @@ test('CLI: invalid input still exits 1 and prints usage on stderr', () => {
 
 // --- next-step hint ---
 
-test('hint: text report ends with exactly one Next: line pointing at Korantix', async () => {
+// Changed on purpose: the line is no longer part of every run. See test/verdict.extra.test.mjs.
+test('hint: a report with no certificate expiry problem has no Next: line', async () => {
   const { code, out } = await invoke(['all', 'example.com']);
   assert.equal(code, 0);
-  const lines = out.trimEnd().split('\n');
-  assert.equal(lines.at(-1), 'Next: continuous monitoring and change alerts for example.com → https://korantix.io/en?domain=example.com');
-  assert.equal(lines.filter((l) => l.startsWith('Next:')).length, 1);
-  assert.ok(lines.at(-3).startsWith('Summary:') || lines.at(-2) === '', 'hint follows the Summary line');
+  assert.doesNotMatch(out, /Next:|korantix\.io/);
 });
 
 test('hint: --no-hint suppresses it, in any argument position', async () => {
