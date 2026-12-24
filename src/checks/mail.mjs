@@ -393,16 +393,18 @@ export async function checkMail(domain, { dkimSelectors = [], deps = {} } = {}) 
     mxHosts = records.map((r) => r.exchange).filter(Boolean);
     return evaluateMx(records, records.length === 0 ? await d.lookupAddresses(domain) : undefined);
   });
-  // Only needed to recognise the provider; a failed lookup here is reported by the SPF section below.
+  // Read once: a failure is then always reported by the SPF section below, not only seen by the provider lookup.
+  const domainTxt = d.lookupTxt(domain);
+  domainTxt.catch(() => {});
   let spfRecord = '';
   if (dkimSelectors.length === 0) {
-    try { spfRecord = (await d.lookupTxt(domain)).find((r) => /^v=spf1(\s|$)/i.test(r.trim())) || ''; } catch { /* reported by the spf section */ }
+    try { spfRecord = (await domainTxt).find((r) => /^v=spf1(\s|$)/i.test(r.trim())) || ''; } catch { /* reported by the spf section */ }
   }
   const auto = dkimSelectors.length === 0 ? providerSelectors(mxHosts, spfRecord) : null;
   const selectors = auto ? auto.selectors : dkimSelectors;
   const parts = await Promise.all([
     section('spf', async () => {
-      const txt = await d.lookupTxt(domain);
+      const txt = await domainTxt;
       const records = txt.filter(isSpfRecord);
       return evaluateSpf(txt, records.length === 1 ? await walkSpf(domain, records[0], d) : undefined);
     }),

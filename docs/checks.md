@@ -155,6 +155,7 @@ Fetches `https://<domain>/` (following redirects) and evaluates the final respon
 | `headers/referrer-missing` | `Referrer-Policy` not set | info |
 | `headers/version-disclosed` | Version number in `Server` / `X-Powered-By` | info |
 | `headers/request-error` | HTTPS request failed | error |
+| `headers/http-error` | The final response is an HTTP error (400 or above): headers are not evaluated | info |
 | `headers/response`, `headers/hsts-ok`, `headers/csp-ok`, `headers/nosniff-ok`, `headers/framing-ok`, `headers/referrer-ok` | Informational / passing results | info / pass |
 
 **Limitation:** CSP is checked for presence only; its policy strength is not graded.
@@ -198,9 +199,9 @@ that were fixed, are new, or are still open. A finding is identified by domain, 
 new `fail` or `error` appeared; invalid input exits `1`.
 
 An old finding is listed under "Could not re-check", not "Fixed", when the newer run did not evaluate it: the lookup or
-connection failed, that check or DKIM selector was not part of the run, or the record is now duplicated or invalid.
+connection failed, that check or DKIM selector was not part of the run, or the record is now duplicated, invalid or gone.
 When a certificate moves closer to expiry or an SPF or DMARC record is deleted, the new finding replaces the old. Only two reports are compared, so a later run no longer knows
-about it. All findings of a domain that left the list count as fixed.
+about it. The findings of a domain that left the list are shown the same way.
 
 GitHub code scanning does its own comparison of SARIF files by rule id. A failed lookup has its own rule id, so an
 earlier alert may be closed there until the next successful run.

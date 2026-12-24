@@ -123,6 +123,7 @@ const R = {
   'headers/referrer-missing': ['note', 'Referrer-Policy not set', 'Set a Referrer-Policy such as strict-origin-when-cross-origin.'],
   'headers/referrer-ok': ['note', 'Referrer-Policy set', 'No action needed.'],
   'headers/version-disclosed': ['note', 'Software version disclosed in headers', 'Remove version numbers from Server / X-Powered-By.'],
+  'headers/http-error': ['note', 'Security headers not evaluated: HTTP error page', 'The final response was an HTTP error, so its headers say little about the site. Re-run, or check why this client is refused.'],
   'headers/request-error': ['error', 'HTTPS request failed', 'The HTTPS GET failed. Check that the site is reachable and its certificate is valid.'],
 };
 

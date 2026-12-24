@@ -32,6 +32,10 @@ const HIDES = {
   'mta-sts/policy-unavailable': (id) => id.startsWith('mta-sts/') && id !== 'mta-sts/invalid-record',
   'mta-sts/policy-invalid': (id) => ['mta-sts/mode-testing', 'mta-sts/mx-mismatch', 'mta-sts/max-age-low'].includes(id),
   'mx/lookup-error': (id) => id === 'mta-sts/mx-mismatch',
+  'mta-sts/missing': (id) => id.startsWith('mta-sts/'),
+  'tls-rpt/missing': (id) => id.startsWith('tls-rpt/'),
+  'headers/http-error': (id) => id !== 'headers/not-https' && id.startsWith('headers/'),
+  'disclosure/missing': (id) => id.startsWith('disclosure/'),
   'disclosure/http-error': (id) => id.startsWith('disclosure/'),
 };
 
@@ -56,7 +60,7 @@ function superseded(old, findings) {
 
 // True when the user or the domain moved to other DKIM selectors, as opposed to a lookup that failed to find them.
 export function selectorDropped(old, findings) {
-  return old.check === 'dkim' && findings.some((f) => f.check === 'dkim' && f.key !== undefined)
+  return old.check === 'dkim' && findings.some((f) => f.check === 'dkim')
     && !findings.some((f) => f.check === 'dkim' && f.key === old.key)
     && !findings.some((f) => f.status === 'error' && MAIL_CHECKS.has(f.check));
 }
@@ -83,7 +87,7 @@ export function compareReports(oldReport, newReport, evaluated) {
   const all = evaluated ?? b.findings;
   const seen = (f) => all.get(f.domain) ?? [];
   const gone = [...a.map].filter(([k]) => !b.map.has(k)).map(([, v]) => v).filter((f) => !superseded(f, seen(f)));
-  const notChecked = gone.filter((f) => all.has(f.domain) && cannotTell(f, seen(f)));
+  const notChecked = gone.filter((f) => !all.has(f.domain) || cannotTell(f, seen(f)));
   const fixed = gone.filter((f) => !notChecked.includes(f));
   const added = [...b.map].filter(([k]) => !a.map.has(k)).map(([, v]) => v);
   const open = [...b.map].filter(([k]) => a.map.has(k)).map(([, v]) => v);

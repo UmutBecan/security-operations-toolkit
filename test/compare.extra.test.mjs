@@ -30,11 +30,13 @@ test('compare: the key keeps several findings of one rule apart (one per DKIM se
   assert.equal(r.fixed[0].key, 's1');
 });
 
-test('compare: batch reports work, and a domain that disappears counts as fixed', () => {
+// Changed on purpose: a domain that is not in the newer report was not checked, so nothing shows that it was fixed.
+test('compare: batch reports work, and a domain that disappears is not counted as fixed', () => {
   const older = { checkedAt: 'x', domains: [single('a.example', [f('spf/missing', 'fail')]), single('b.example', [f('dmarc/missing', 'fail')])] };
   const newer = { checkedAt: 'y', domains: [single('a.example', [])] };
   const r = compareReports(older, newer);
-  assert.equal(r.fixed.length, 2);
+  assert.deepEqual(r.fixed.map((x) => x.domain), ['a.example']);
+  assert.deepEqual(r.notChecked.map((x) => x.domain), ['b.example']);
 });
 
 test('compare: a file that is not a secops report is rejected', () => {
