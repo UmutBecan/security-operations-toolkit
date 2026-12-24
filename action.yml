@@ -1,0 +1,63 @@
+name: secops domain watch
+description: Checks the email, TLS, header and DNS setup of your domains and keeps one issue up to date when a failure appears or is fixed.
+
+inputs:
+  domains:
+    description: Domains to check, separated by spaces, commas or new lines.
+    default: ''
+  file:
+    description: Path to a file with one domain per line ("#" comments allowed). Needs actions/checkout first.
+    default: ''
+  dkim-selector:
+    description: DKIM selectors to check, comma separated.
+    default: ''
+  state-name:
+    description: Name of the artifact that keeps the last result. Use a different one for each workflow.
+    default: secops-watch-state
+
+outputs:
+  new:
+    description: Number of new failures.
+    value: ${{ steps.watch.outputs.new }}
+  fixed:
+    description: Number of fixed failures.
+    value: ${{ steps.watch.outputs.fixed }}
+  issue:
+    description: Number of the issue that was created or updated, or empty.
+    value: ${{ steps.watch.outputs.issue }}
+
+runs:
+  using: composite
+  steps:
+    - id: find
+      shell: bash
+      env:
+        SECOPS_TOKEN: ${{ github.token }}
+        SECOPS_STATE_NAME: ${{ inputs.state-name }}
+      run: node "$GITHUB_ACTION_PATH/bin/secops-action.mjs" find
+
+    - if: steps.find.outputs.run-id != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.state-name }}
+        path: ${{ runner.temp }}/secops-watch
+        run-id: ${{ steps.find.outputs.run-id }}
+        github-token: ${{ github.token }}
+
+    - id: watch
+      shell: bash
+      env:
+        SECOPS_TOKEN: ${{ github.token }}
+        SECOPS_DOMAINS: ${{ inputs.domains }}
+        SECOPS_FILE: ${{ inputs.file }}
+        SECOPS_DKIM_SELECTOR: ${{ inputs.dkim-selector }}
+        SECOPS_STATE_NAME: ${{ inputs.state-name }}
+        SECOPS_STATE_DIR: ${{ runner.temp }}/secops-watch
+      run: node "$GITHUB_ACTION_PATH/bin/secops-action.mjs" watch
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.state-name }}
+        path: ${{ runner.temp }}/secops-watch/state.json
+        if-no-files-found: error
+        overwrite: true

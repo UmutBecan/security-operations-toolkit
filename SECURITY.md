@@ -14,7 +14,9 @@ For every domain it checks, the toolkit makes only these outbound requests, all 
 domain name and never from user-supplied URLs. Apart from the redirects named below, no URL is taken from a response:
 
 - public DNS queries for the domain and the fixed names `_dmarc.`, `_mta-sts.`, `_smtp._tls.` and any
-  `<selector>._domainkey.` you named;
+  `<selector>._domainkey.` you named (or the default selectors of a recognised mail provider);
+- public DNS queries for the names the SPF record points at (`include:`, `redirect=`, `a`, `mx`, `exists`), followed
+  through included records and stopped after 30 terms;
 - public DNS queries for the domain's name servers and CAA records, and forward and reverse lookups for the
   addresses of its MX hosts (up to five);
 - one TLS handshake to `<domain>:443`;
@@ -22,6 +24,9 @@ domain name and never from user-supplied URLs. Apart from the redirects named be
 - one HTTPS `GET https://<domain>/.well-known/security.txt`; HTTP redirects are followed for this request and the one above;
 - when (and only when) a valid `_mta-sts.<domain>` TXT record exists, one HTTPS `GET`
   `https://mta-sts.<domain>/.well-known/mta-sts.txt`.
+
+The GitHub Action also calls the GitHub API of your repository with the workflow token, to find the previous result
+and to write one issue ([docs/action.md](docs/action.md)).
 
 ### MTA-STS policy fetch: SSRF controls
 

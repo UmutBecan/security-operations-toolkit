@@ -14,6 +14,9 @@ export async function fetchSecurityTxt(domain, { timeoutMs = 10_000 } = {}) {
 }
 
 export function evaluateSecurityTxt({ status, contentType, text }, now = new Date()) {
+  if (status >= 400 && status !== 404 && status !== 410) {
+    return [finding('disclosure', 'info', `security.txt could not be read: HTTP ${status}`, { id: 'disclosure/http-error' })];
+  }
   const looksLikeHtml = /<html|<!doctype/i.test(text.slice(0, 200));
   if (status === 404 || status === 410 || looksLikeHtml || text.trim() === '') {
     return [finding('disclosure', 'info', 'No security.txt: researchers have no published way to report a vulnerability', {
@@ -21,7 +24,6 @@ export function evaluateSecurityTxt({ status, contentType, text }, now = new Dat
       remediation: 'Publish /.well-known/security.txt with Contact and Expires fields (RFC 9116).',
     })];
   }
-  if (status >= 400) return [finding('disclosure', 'info', `security.txt request returned HTTP ${status}`, { id: 'disclosure/missing' })];
   const field = (name) => [...text.matchAll(new RegExp(`^${name}:\\s*(.+)$`, 'gim'))].map((m) => m[1].trim());
   const out = [];
   const contacts = field('Contact');

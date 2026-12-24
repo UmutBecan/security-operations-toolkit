@@ -74,7 +74,8 @@ test('discoverDmarc: subdomain inherits the parent record', async () => {
   const r = await discoverDmarc('mail.example.com', fakeLookup({ '_dmarc.example.com': ['v=DMARC1; p=reject; sp=quarantine'] }, log));
   assert.equal(r.inherited, true);
   assert.equal(r.name, 'example.com');
-  assert.deepEqual(log, ['_dmarc.mail.example.com', '_dmarc.example.com']);
+  // The walk goes on to the TLD: only psd=n or psd=y may stop it (RFC 9989 section 4.10).
+  assert.deepEqual(log, ['_dmarc.mail.example.com', '_dmarc.example.com', '_dmarc.com']);
 });
 
 test('discoverDmarc: non-DMARC TXT and multiple records at one level are discarded, walk continues', async () => {

@@ -24,6 +24,7 @@ const R = {
   // disclosure
   'disclosure/ok': ['note', 'security.txt present and current', 'No action needed.'],
   'disclosure/missing': ['note', 'No security.txt', 'Publish /.well-known/security.txt with Contact and Expires (RFC 9116).'],
+  'disclosure/http-error': ['note', 'security.txt could not be read', 'The server answered with an HTTP error other than 404 or 410, so the file was not evaluated.'],
   'disclosure/no-contact': ['warning', 'security.txt has no Contact field', 'Add at least one Contact line.'],
   'disclosure/no-expires': ['warning', 'security.txt has no valid Expires field', 'Add Expires with a date within the next year.'],
   'disclosure/expired': ['warning', 'security.txt has expired', 'Review the contact details and publish a new Expires date.'],
@@ -40,7 +41,11 @@ const R = {
   'spf/softfail': ['note', 'SPF "~all" softfail policy', 'No action needed.'],
   'spf/hardfail': ['note', 'SPF "-all" hardfail policy', 'No action needed.'],
   'spf/lookup-limit': ['error', 'SPF exceeds the DNS lookup limit (RFC 7208 section 4.6.4)', 'Remove unused includes or flatten the record.'],
-  'spf/lookup-count': ['note', 'SPF top-level DNS lookup count', 'Nested includes are not counted.'],
+  'spf/lookup-count': ['note', 'SPF DNS lookup count (RFC 7208 section 4.6.4)', 'Terms reached through include: and redirect= are counted.'],
+  'spf/lookup-unknown': ['warning', 'SPF lookup total cannot be determined', 'Fix the include: or redirect= target that is missing, looping or not answering, then run again.'],
+  'spf/lookup-macro': ['note', 'SPF lookup total cannot be determined: macro in include: or redirect=', 'The target depends on the sender and cannot be resolved from DNS alone.'],
+  'spf/void-lookups': ['warning', 'More than two SPF void lookups (RFC 7208 section 4.6.4)', 'Remove terms that point at names with no records.'],
+  'spf/void-unknown': ['note', 'Number of SPF void lookups cannot be told', 'Some lookups failed. Re-run; if it persists, check the name servers of the names listed.'],
   'spf/ptr': ['warning', 'SPF "ptr" mechanism is deprecated (RFC 7208 section 5.5)', 'Replace "ptr" with explicit ip4/ip6 or include terms.'],
   'spf/lookup-error': ['error', 'SPF lookup failed', 'The DNS query failed. Re-run; if it persists, check the domain\'s name servers.'],
   // dmarc
@@ -50,7 +55,8 @@ const R = {
   'dmarc/policy-reject': ['note', 'DMARC policy reject', 'No action needed.'],
   'dmarc/policy-quarantine': ['note', 'DMARC policy quarantine', 'No action needed.'],
   'dmarc/policy-none': ['warning', 'DMARC policy none: monitoring only', 'Move to quarantine, then reject, once reports show legitimate senders pass.'],
-  'dmarc/policy-invalid': ['error', 'DMARC policy missing or invalid', 'Set p=none, p=quarantine or p=reject.'],
+  'dmarc/policy-invalid': ['error', 'DMARC policy missing or invalid', 'Set p=none, p=quarantine or p=reject. The optional sp and np tags take the same values.'],
+  'dmarc/policy-fallback-none': ['note', 'Invalid DMARC policy is handled as p=none', 'Receivers that follow RFC 9989 section 4.10.1 act as if p=none was published, because the record has a valid rua.'],
   'dmarc/legacy-pct': ['warning', 'DMARC "pct" tag is legacy (removed in RFC 9989)', 'Remove pct. Use t=y for test mode (RFC 9989 section 4.7); omit t or use t=n to enforce fully.'],
   'dmarc/test-mode': ['warning', 'DMARC test mode t=y lowers the effective policy', 'Remove t=y (or set t=n) once reports show legitimate senders pass.'],
   'dmarc/test-mode-noop': ['note', 'DMARC t=y has no effect with p=none', 'No action needed.'],
@@ -117,6 +123,7 @@ const R = {
   'headers/referrer-missing': ['note', 'Referrer-Policy not set', 'Set a Referrer-Policy such as strict-origin-when-cross-origin.'],
   'headers/referrer-ok': ['note', 'Referrer-Policy set', 'No action needed.'],
   'headers/version-disclosed': ['note', 'Software version disclosed in headers', 'Remove version numbers from Server / X-Powered-By.'],
+  'headers/http-error': ['note', 'Security headers not evaluated: HTTP error page', 'The final response was an HTTP error, so its headers say little about the site. Re-run, or check why this client is refused.'],
   'headers/request-error': ['error', 'HTTPS request failed', 'The HTTPS GET failed. Check that the site is reachable and its certificate is valid.'],
 };
 

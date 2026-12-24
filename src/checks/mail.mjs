@@ -3,11 +3,13 @@ import { finding } from '../finding.mjs';
 import { parseTags } from '../txt.mjs';
 import { checkMtaSts, evaluateTlsRpt, fetchPolicy as fetchMtaStsPolicy } from './mta-sts.mjs';
 import { dkimNotEvaluated, evaluateDkim } from './dkim.mjs';
+import { isSpfRecord, walkSpf } from './spf.mjs';
 
 export { parseTags };
 
 const NO_DATA = new Set(['ENODATA', 'ENOTFOUND']);
 const SPF_LOOKUP_LIMIT = 10;
+const SPF_VOID_LIMIT = 2;
 
 // TXT records arrive as arrays of <=255 byte chunks; join them per RFC 7208 §3.3.
 export async function lookupTxt(name) {
@@ -28,6 +30,18 @@ export async function lookupMx(name) {
   }
 }
 
+// False only for NXDOMAIN, the RFC 9989 section 3.2.13 meaning of a non-existent domain. A name without records exists.
+export async function domainExists(name) {
+  try {
+    await dns.resolveTxt(name);
+    return true;
+  } catch (err) {
+    if (err.code === 'ENOTFOUND') return false;
+    if (err.code === 'ENODATA') return true;
+    throw err;
+  }
+}
+
 // A/AAAA lookup, used only to evaluate RFC 5321 section 5.1 "implicit MX" when a domain has no MX records.
 export async function lookupAddresses(name) {
   const one = async (fn) => {
@@ -40,8 +54,47 @@ export async function lookupAddresses(name) {
   return { a, aaaa };
 }
 
-export function evaluateSpf(txtRecords) {
-  const spf = txtRecords.filter((r) => /^v=spf1(\s|$)/i.test(r.trim()));
+// Findings for the lookup limit from a walkSpf() result.
+function spfLookupFindings(walk) {
+  const total = `${walk.count} DNS-querying term${walk.count === 1 ? '' : 's'}`;
+  const unchecked = walk.unchecked.length > 0 ? `Void lookups not checked for: ${walk.unchecked.join(', ')}.` : undefined;
+  const macros = walk.macros.map((t) => `"${t}" uses a macro: its target depends on the sender, so it was not followed`);
+  const reasons = [...walk.problems, ...macros].join('; ');
+  const out = [];
+  if (walk.count > SPF_LOOKUP_LIMIT) {
+    out.push(finding('spf', 'fail', `${walk.complete ? '' : 'At least '}${total}, counting include: and redirect= (limit ${SPF_LOOKUP_LIMIT})`, {
+      id: 'spf/lookup-limit',
+      detail: reasons || 'A receiver stops with a permanent error past the limit (RFC 7208 section 4.6.4).',
+      remediation: 'Remove unused includes or replace them with ip4/ip6 terms.',
+    }));
+  } else if (!walk.complete) {
+    const title = `Cannot tell the SPF lookup total: at least ${total} (limit ${SPF_LOOKUP_LIMIT})`;
+    out.push(walk.problems.length > 0
+      ? finding('spf', 'warn', title, {
+        id: 'spf/lookup-unknown', detail: reasons, remediation: 'Fix or remove the terms named above, then run the check again.',
+      })
+      : finding('spf', 'info', title, { id: 'spf/lookup-macro', detail: reasons }));
+  } else {
+    out.push(finding('spf', 'info', `${total} in total, counting include: and redirect= (limit ${SPF_LOOKUP_LIMIT})`, {
+      id: 'spf/lookup-count', detail: unchecked,
+    }));
+  }
+  if (walk.voids > SPF_VOID_LIMIT) {
+    out.push(finding('spf', 'warn', `${walk.voids} SPF lookups return no records (RFC 7208 section 4.6.4 limit: ${SPF_VOID_LIMIT})`, {
+      id: 'spf/void-lookups',
+      remediation: 'Remove terms that point at names with no records; receivers may answer with a permanent error.',
+    }));
+  } else if (walk.failed.length > 0) {
+    out.push(finding('spf', 'info', 'Cannot tell the number of void lookups: some DNS lookups failed', {
+      id: 'spf/void-unknown', detail: walk.failed.join(', '),
+    }));
+  }
+  return out;
+}
+
+// walk: the walkSpf() result for this record. Without it only the top level is counted.
+export function evaluateSpf(txtRecords, walk) {
+  const spf = txtRecords.filter(isSpfRecord);
   if (spf.length === 0) {
     return [finding('spf', 'fail', 'No SPF record found', {
       id: 'spf/missing',
@@ -88,16 +141,18 @@ export function evaluateSpf(txtRecords) {
     }
   }
 
-  // Top-level count only: nested includes are not resolved, so the real total can be higher.
-  const lookups = terms.filter((t) => /^[+\-~?]?(include:|a(:|\/|$)|mx(:|\/|$)|ptr(:|$)|exists:)/i.test(t)
-    || /^redirect=/i.test(t)).length;
-  if (lookups > SPF_LOOKUP_LIMIT) {
-    out.push(finding('spf', 'fail', `${lookups} DNS-querying terms at top level (limit ${SPF_LOOKUP_LIMIT})`, {
-      id: 'spf/lookup-limit',
-      remediation: 'Remove unused includes or flatten the record.',
-    }));
-  } else {
-    out.push(finding('spf', 'info', `${lookups} DNS-querying terms at top level (limit ${SPF_LOOKUP_LIMIT}; nested includes not counted)`, { id: 'spf/lookup-count' }));
+  if (walk) out.push(...spfLookupFindings(walk));
+  else {
+    const lookups = terms.filter((t) => /^[+\-~?]?(include:|a(:|\/|$)|mx(:|\/|$)|ptr(:|$)|exists:)/i.test(t)
+      || /^redirect=/i.test(t)).length;
+    if (lookups > SPF_LOOKUP_LIMIT) {
+      out.push(finding('spf', 'fail', `${lookups} DNS-querying terms at top level (limit ${SPF_LOOKUP_LIMIT})`, {
+        id: 'spf/lookup-limit',
+        remediation: 'Remove unused includes or flatten the record.',
+      }));
+    } else {
+      out.push(finding('spf', 'info', `${lookups} DNS-querying terms at top level (limit ${SPF_LOOKUP_LIMIT}; nested includes not counted)`, { id: 'spf/lookup-count' }));
+    }
   }
 
   if (terms.some((t) => /^[+\-~?]?ptr(:|$)/i.test(t))) {
@@ -109,7 +164,9 @@ export function evaluateSpf(txtRecords) {
   return out;
 }
 
-const isDmarcRecord = (r) => /^v=DMARC1\s*(;|$)/i.test(r.trim());
+// The version value is case-sensitive; a record with another value is ignored (RFC 9989 section 4.7).
+const isDmarcRecord = (r) => /^[vV]\s*=\s*DMARC1\s*(;|$)/.test(r.trim());
+const isMiscased = (r) => !isDmarcRecord(r) && /^v\s*=\s*DMARC1\s*(;|$)/i.test(r.trim());
 
 // Names (after "_dmarc.") visited by the RFC 9989 section 4.10 DNS Tree Walk when the Author Domain itself
 // publishes no policy: the immediate parent (or, above 8 labels, the name shortened to 7 labels), then each
@@ -124,21 +181,47 @@ export function treeWalkTargets(domain) {
 }
 
 // RFC 9989 section 4.10.1 policy discovery. `lookup` is injectable so the walk is testable offline.
-// Nearest valid record wins; a target with several DMARC records yields none (discarded, steps 2 and 6).
+// The Author Domain's own record wins. Otherwise the record of the Organizational Domain applies, or else the one of
+// the Public Suffix Domain (psd=y). A parent with several DMARC records yields none (discarded, steps 2 and 6).
+// Several records at the Author Domain itself are returned, to report the mistake; the inherited policy is not read.
 export async function discoverDmarc(domain, lookup = lookupTxt) {
-  const queried = [`_dmarc.${domain}`];
-  const own = (await lookup(queried[0])).filter(isDmarcRecord);
-  if (own.length > 0) return { records: own, name: domain, inherited: false, queried };
-  for (const target of treeWalkTargets(domain)) {
+  const queried = [];
+  const miscased = []; // names whose record receivers ignore because of its letter case
+  const ask = async (target) => {
     const name = `_dmarc.${target}`;
     queried.push(name);
-    const found = (await lookup(name)).filter(isDmarcRecord);
-    if (found.length === 1) return { records: found, name: target, inherited: true, queried };
+    const txt = await lookup(name);
+    if (txt.some(isMiscased)) miscased.push(name);
+    return txt.filter(isDmarcRecord);
+  };
+  const own = await ask(domain);
+  if (own.length > 0) return { records: own, name: domain, inherited: false, queried, miscased };
+  const inherit = (hit) => ({ records: [hit.record], name: hit.target, inherited: true, queried, miscased });
+  let last = null; // the valid record with the fewest labels so far
+  for (const target of treeWalkTargets(domain)) {
+    const found = await ask(target);
+    if (found.length !== 1) continue;
+    const hit = { target, record: found[0] };
+    const psd = (parseTags(hit.record).psd || '').toLowerCase();
+    if (psd === 'n') return inherit(hit);
+    if (psd === 'y') {
+      // The Organizational Domain is one label below the PSD (section 4.10.2). Records further down do not apply.
+      const org = domain.split('.').slice(-(target.split('.').length + 1)).join('.');
+      return inherit(last?.target === org ? last : hit);
+    }
+    last = hit;
   }
-  return { records: [], name: null, inherited: false, queried };
+  return last ? inherit(last) : { records: [], name: null, inherited: false, queried, miscased };
 }
 
-export function evaluateDmarc(txtRecords, { inheritedFrom, queried } = {}) {
+const POLICIES = new Set(['none', 'quarantine', 'reject']);
+const isPolicy = (v) => POLICIES.has((v ?? '').toLowerCase());
+// At least one reporting URI: a scheme and something after it; a mailto: needs an address.
+const hasReportUri = (rua) => (rua || '').split(',').map((u) => u.trim())
+  .some((u) => (/^mailto:/i.test(u) ? /^mailto:[^\s@]+@[^\s@]+$/i.test(u) : /^[a-z][a-z0-9+.-]*:[^\s]+$/i.test(u)));
+
+// exists: false when the domain is known not to exist, so that an inherited "np" applies.
+export function evaluateDmarc(txtRecords, { inheritedFrom, queried, miscased = [], exists = true } = {}) {
   const dmarc = txtRecords.filter(isDmarcRecord);
   if (dmarc.length === 0) {
     const scope = queried && queried.length > 0
@@ -146,7 +229,7 @@ export function evaluateDmarc(txtRecords, { inheritedFrom, queried } = {}) {
       : 'Only _dmarc.<domain> was queried; parent-domain policy was not checked.';
     return [finding('dmarc', 'fail', 'No DMARC record found', {
       id: 'dmarc/missing',
-      detail: scope,
+      detail: miscased.length > 0 ? `${scope} Ignored: the record at ${miscased.join(', ')}, because its version is not exactly "DMARC1".` : scope,
       remediation: 'Publish a TXT record at _dmarc.<domain>, starting with "v=DMARC1; p=none; rua=mailto:..." and tighten to quarantine/reject after reviewing reports.',
     })];
   }
@@ -164,22 +247,34 @@ export function evaluateDmarc(txtRecords, { inheritedFrom, queried } = {}) {
   const out = [finding('dmarc', 'info',
     inherited ? `DMARC record inherited from _dmarc.${inheritedFrom}` : 'DMARC record',
     { id: 'dmarc/record', detail: record })];
-  // A record found on a parent applies to this subdomain through "sp", falling back to "p" (RFC 9989 section 4.10.1).
-  const polTag = inherited && tags.sp !== undefined ? 'sp' : 'p';
-  const polValue = tags[polTag];
-  const p = (polValue || '').toLowerCase();
+  // A record found on a parent applies to this subdomain through "sp" ("np" when the subdomain does not exist),
+  // falling back to "p" (RFC 9989 section 4.10.1).
+  let polTag = 'p';
+  if (inherited && tags.sp !== undefined) polTag = 'sp';
+  if (inherited && !exists && tags.np !== undefined) polTag = 'np';
+  // One invalid p, sp or np spoils the whole record: it acts as p=none with a valid rua, and not at all without one.
+  const invalid = ['p', 'sp', 'np'].filter((t) => (t === 'p' || tags[t] !== undefined) && !isPolicy(tags[t]));
+  const p = invalid.length > 0 ? 'none' : tags[polTag].toLowerCase();
 
-  if (p === 'reject') out.push(finding('dmarc', 'pass', `Policy ${polTag}=reject`, { id: 'dmarc/policy-reject' }));
+  if (invalid.length > 0) {
+    const fallback = hasReportUri(tags.rua);
+    out.push(finding('dmarc', 'fail', `Missing or invalid policy (${invalid.map((t) => `${t}=${tags[t] ?? ''}`).join(', ')})`, {
+      id: 'dmarc/policy-invalid',
+      detail: fallback ? undefined : 'The record has no valid rua either, so receivers apply no DMARC processing (RFC 9989 section 4.10.1).',
+      remediation: 'Set p=none, p=quarantine or p=reject. The optional sp and np tags take the same values.',
+    }));
+    if (fallback) {
+      out.push(finding('dmarc', 'info', 'Receivers that follow RFC 9989 act as if p=none was published', {
+        id: 'dmarc/policy-fallback-none',
+        detail: 'RFC 9989 section 4.10.1: an invalid policy with a valid rua is handled as p=none, so spoofed mail is not blocked.',
+      }));
+    }
+  } else if (p === 'reject') out.push(finding('dmarc', 'pass', `Policy ${polTag}=reject`, { id: 'dmarc/policy-reject' }));
   else if (p === 'quarantine') out.push(finding('dmarc', 'pass', `Policy ${polTag}=quarantine`, { id: 'dmarc/policy-quarantine' }));
-  else if (p === 'none') {
+  else {
     out.push(finding('dmarc', 'warn', `Policy ${polTag}=none — monitoring only, spoofed mail is not blocked`, {
       id: 'dmarc/policy-none',
       remediation: 'Move to quarantine, then reject, once reports show legitimate senders pass.',
-    }));
-  } else {
-    out.push(finding('dmarc', 'fail', `Missing or invalid policy (${polTag}=${polValue ?? ''})`, {
-      id: 'dmarc/policy-invalid',
-      remediation: 'Set p=none, p=quarantine or p=reject.',
     }));
   }
 
@@ -285,12 +380,12 @@ export function providerSelectors(mxHosts, spfRecord = '') {
 // discovered from DNS, so absence cannot be proven. `deps` makes every network call injectable for offline tests.
 export async function checkMail(domain, { dkimSelectors = [], deps = {} } = {}) {
   const d = {
-    lookupTxt, lookupMx, lookupAddresses, fetchPolicy: fetchMtaStsPolicy, ...deps,
+    lookupTxt, lookupMx, lookupAddresses, domainExists, fetchPolicy: fetchMtaStsPolicy, ...deps,
   };
   let mxHosts = [];
-  const section = async (check, fn) => {
+  const section = async (check, fn, key) => {
     try { return await fn(); } catch (err) {
-      return [finding(check, 'error', `DNS lookup failed (${err.code || err.message})`, { id: `${check}/lookup-error` })];
+      return [finding(check, 'error', `DNS lookup failed (${err.code || err.message})`, { id: `${check}/lookup-error`, key })];
     }
   };
   const mx = await section('mx', async () => {
@@ -298,24 +393,36 @@ export async function checkMail(domain, { dkimSelectors = [], deps = {} } = {}) 
     mxHosts = records.map((r) => r.exchange).filter(Boolean);
     return evaluateMx(records, records.length === 0 ? await d.lookupAddresses(domain) : undefined);
   });
-  // Only needed to recognise the provider; a failed lookup here is reported by the SPF section below.
+  // Read once: a failure is then always reported by the SPF section below, not only seen by the provider lookup.
+  const domainTxt = d.lookupTxt(domain);
+  domainTxt.catch(() => {});
   let spfRecord = '';
   if (dkimSelectors.length === 0) {
-    try { spfRecord = (await d.lookupTxt(domain)).find((r) => /^v=spf1(\s|$)/i.test(r.trim())) || ''; } catch { /* reported by the spf section */ }
+    try { spfRecord = (await domainTxt).find((r) => /^v=spf1(\s|$)/i.test(r.trim())) || ''; } catch { /* reported by the spf section */ }
   }
   const auto = dkimSelectors.length === 0 ? providerSelectors(mxHosts, spfRecord) : null;
   const selectors = auto ? auto.selectors : dkimSelectors;
   const parts = await Promise.all([
-    section('spf', async () => evaluateSpf(await d.lookupTxt(domain))),
+    section('spf', async () => {
+      const txt = await domainTxt;
+      const records = txt.filter(isSpfRecord);
+      return evaluateSpf(txt, records.length === 1 ? await walkSpf(domain, records[0], d) : undefined);
+    }),
     section('dmarc', async () => {
       const found = await discoverDmarc(domain, d.lookupTxt);
-      return evaluateDmarc(found.records, { inheritedFrom: found.inherited ? found.name : undefined, queried: found.queried });
+      const needsExists = found.inherited && parseTags(found.records[0]).np !== undefined;
+      return evaluateDmarc(found.records, {
+        inheritedFrom: found.inherited ? found.name : undefined,
+        queried: found.queried,
+        miscased: found.miscased,
+        exists: needsExists ? await d.domainExists(domain) : true,
+      });
     }),
     section('mta-sts', () => checkMtaSts(domain, { lookupTxt: d.lookupTxt, fetchPolicy: d.fetchPolicy, mxHosts })),
     section('tls-rpt', async () => evaluateTlsRpt(await d.lookupTxt(`_smtp._tls.${domain}`))),
     selectors.length === 0
       ? [dkimNotEvaluated()]
-      : Promise.all(selectors.map((sel) => section('dkim', async () => evaluateDkim(sel, domain, await d.lookupTxt(`${sel}._domainkey.${domain}`)))))
+      : Promise.all(selectors.map((sel) => section('dkim', async () => evaluateDkim(sel, domain, await d.lookupTxt(`${sel}._domainkey.${domain}`)), sel)))
         .then((r) => (auto
           ? [finding('dkim', 'info', `Mail is hosted at ${auto.provider} (seen in ${auto.via.join(' and ')}); checked its default DKIM selector(s): ${auto.selectors.join(', ')}`, {
             id: 'dkim/provider-selectors',

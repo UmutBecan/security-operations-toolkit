@@ -11,8 +11,37 @@ export function exitCode(findings) {
   return findings.some((f) => f.status === 'fail' || f.status === 'error') ? 2 : 0;
 }
 
+const URGENCY = { fail: 0, error: 1, warn: 2 };
+const TOP = 5;
+
+// The first lines of a text report: one verdict line, then what to fix first. items: [{ finding, domain? }]
+function verdictLines(items, scope = '') {
+  const c = summarize(items.map((i) => i.finding));
+  const open = items.filter((i) => i.finding.status in URGENCY)
+    .sort((a, b) => URGENCY[a.finding.status] - URGENCY[b.finding.status]);
+  if (open.length === 0) {
+    const clean = 'No failures or warnings in the checks that ran.';
+    // A macro is only an info finding, but the total it hides must not read as OK.
+    const macro = items.filter((i) => i.finding.id === 'spf/lookup-macro');
+    if (macro.length === 0) return [`Verdict: OK. ${scope}${clean}`];
+    const where = macro[0].domain ? ` for ${macro.map((i) => i.domain).join(', ')}` : '';
+    return [`Verdict: CANNOT TELL. ${scope}SPF lookup total cannot be told${where} (macro). ${clean}`];
+  }
+  const counts = [
+    c.fail && `${c.fail} failed`,
+    c.error && `${c.error} could not be checked`,
+    c.warn && `${c.warn} warning${c.warn === 1 ? '' : 's'}`,
+  ].filter(Boolean).join(', ');
+  const lines = [`Verdict: ${c.fail + c.error > 0 ? 'ACTION REQUIRED' : 'REVIEW'}. ${scope.replace('. ', ', ')}${counts}.`, 'Fix first:'];
+  for (const { finding: f, domain } of open.slice(0, TOP)) {
+    lines.push(`  ${LABEL[f.status]}  ${domain ? `${domain} ` : ''}[${f.check}] ${f.title}`);
+  }
+  if (open.length > TOP) lines.push(`  and ${open.length - TOP} more below`);
+  return lines;
+}
+
 export function formatText(domain, findings) {
-  const lines = [`Target: ${domain}`, ''];
+  const lines = [`Target: ${domain}`, ...verdictLines(findings.map((finding) => ({ finding }))), ''];
   let current;
   for (const f of findings) {
     if (f.check !== current) {
@@ -28,7 +57,11 @@ export function formatText(domain, findings) {
   return lines.join('\n');
 }
 
-// One-line pointer shown at the end of the text report only (never in --json); suppressed by --no-hint.
+// Findings where watching over time helps: a certificate that is expired or about to expire.
+const HINT_IDS = new Set(['tls/expired', 'tls/expiring-soon', 'tls/expiring']);
+export const hintIsRelevant = (findings) => findings.some((f) => HINT_IDS.has(f.id));
+
+// One-line pointer at the end of a single-domain text report (never in --json); suppressed by --no-hint.
 export function nextStepHint(domain) {
   return `Next: continuous monitoring and change alerts for ${domain} → https://korantix.io/en?domain=${encodeURIComponent(domain)}`;
 }
@@ -44,7 +77,10 @@ export function formatBatchText(results) {
     return `  ${domain.padEnd(width)}  ${String(c.fail).padStart(4)}  ${String(c.error).padStart(5)}  ${String(c.warn).padStart(4)}  ${String(c.pass).padStart(4)}  ${worst(c)}`;
   });
   const total = summarize(results.flatMap((r) => r.findings));
+  const items = results.flatMap(({ domain, findings }) => findings.map((finding) => ({ finding, domain })));
   return [
+    ...verdictLines(items, `${results.length} domain${results.length === 1 ? '' : 's'}. `),
+    '',
     blocks.join('\n\n----\n\n'),
     '',
     `Batch summary: ${results.length} domain(s)`,

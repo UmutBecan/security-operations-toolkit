@@ -25,6 +25,13 @@ export function evaluateHeaders({ url, status, headers }) {
     }));
   }
 
+  if (status >= 400) {
+    out.push(finding('headers', 'info', `Security headers not evaluated: the server answered with HTTP ${status}`, {
+      id: 'headers/http-error', detail: 'An error or block page can carry other headers than the site itself.',
+    }));
+    return out;
+  }
+
   const hsts = h('strict-transport-security');
   if (!hsts) {
     out.push(finding('headers', 'warn', 'Strict-Transport-Security missing', {

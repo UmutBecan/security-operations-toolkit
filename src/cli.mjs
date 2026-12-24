@@ -8,7 +8,7 @@ import { checkDns } from './checks/dns.mjs';
 import { checkDisclosure } from './checks/disclosure.mjs';
 import { parseSelectors } from './checks/dkim.mjs';
 import { finding } from './finding.mjs';
-import { formatText, formatBatchText, exitCode, summarize, nextStepHint } from './report.mjs';
+import { formatText, formatBatchText, exitCode, summarize, nextStepHint, hintIsRelevant } from './report.mjs';
 import { parseDomainList, mapLimit, MAX_FILE_BYTES, DEFAULT_CONCURRENCY, MAX_CONCURRENCY } from './batch.mjs';
 import { toSarif, artifactUriFor } from './sarif.mjs';
 import { formatMarkdown } from './markdown.mjs';
@@ -43,7 +43,7 @@ Options:
   --skip-invalid         with --file: warn about invalid lines and continue (default: exit 1 before checking)
   --dkim-selector <s,..> also check DKIM keys at <selector>._domainkey.<domain> (mail, all)
   --no-fail              with run: exit 0 even when findings fail (reports are still written)
-  --no-hint              omit the one-line next-step hint at the end of a single-domain text report
+  --no-hint              omit the next-step line shown under a text report with a certificate expiry problem
   -h, --help             show this help
 
 Exit codes: 0 no failures · 1 usage error · 2 at least one fail/error finding (worst across all domains)`;
@@ -223,7 +223,7 @@ export async function run(argv, { checks = CHECKS, out = console.log, err = cons
     out(formatText(results[0].domain, results[0].findings));
     const readiness = formatReadiness(bulkSenderReadiness(results[0].findings));
     if (readiness) out(`\n${readiness}`);
-    if (hint) out(`\n${nextStepHint(results[0].domain)}`);
+    if (hint && hintIsRelevant(results[0].findings)) out(`\n${nextStepHint(results[0].domain)}`);
   } else {
     out(formatBatchText(results));
   }

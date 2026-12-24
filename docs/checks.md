@@ -21,14 +21,20 @@ they never change meaning (see `src/rules.mjs`). Status mapping to SARIF levels:
 | `spf/neutral-all` | `?all` | warn |
 | `spf/no-all` | No `all` and no `redirect=` | warn |
 | `spf/softfail`, `spf/hardfail` | `~all` / `-all` | pass |
-| `spf/lookup-limit` | More than 10 DNS-querying terms at top level | fail |
+| `spf/lookup-limit` | More than 10 DNS-querying terms, counting through `include:` and `redirect=` | fail |
+| `spf/lookup-count` | The total is 10 or fewer | info |
+| `spf/lookup-unknown` | Cannot tell the total: an `include:` or `redirect=` target loops, has no SPF record, has several, or does not answer | warn |
+| `spf/lookup-macro` | Cannot tell the total: a macro in `include:` or `redirect=` | info |
+| `spf/void-lookups` | More than 2 lookups return no records | warn |
+| `spf/void-unknown` | A lookup failed, so the number of void lookups is not known | info |
 | `spf/ptr` | `ptr` mechanism (deprecated) | warn |
 | `dmarc/missing` | No DMARC record at `_dmarc.<domain>` or, via the RFC 9989 §4.10 tree walk, at a parent | fail |
-| `dmarc/record` | Record found (inherited records are labelled and judged by `sp`, else `p`) | info |
+| `dmarc/record` | Record found (inherited records are labelled and judged by `sp`, or `np` when the subdomain does not exist, else `p`) | info |
 | `dmarc/multiple` | More than one DMARC record | fail |
 | `dmarc/policy-reject`, `dmarc/policy-quarantine` | `p=reject` / `p=quarantine` | pass |
 | `dmarc/policy-none` | `p=none` | warn |
-| `dmarc/policy-invalid` | Missing or invalid `p=` | fail |
+| `dmarc/policy-invalid` | Missing or invalid `p=`, or an invalid `sp=` or `np=` | fail |
+| `dmarc/policy-fallback-none` | Invalid policy with a valid `rua`: RFC 9989 receivers act as if `p=none` (§4.10.1) | info |
 | `dmarc/legacy-pct` | Legacy `pct` below 100 (removed in RFC 9989, ignored by its receivers) / `pct=100` | warn / info |
 | `dmarc/test-mode` | `t=y` with `quarantine`/`reject` (RFC 9989 test mode) | warn |
 | `dmarc/test-mode-noop`, `dmarc/invalid-t` | `t=y` with `p=none` / an invalid `t` value | info / warn |
@@ -36,10 +42,21 @@ they never change meaning (see `src/rules.mjs`). Status mapping to SARIF levels:
 | `<check>/lookup-error` | The DNS query failed | error |
 
 **DMARC discovery:** `_dmarc.<domain>` first, then the parent names of the RFC 9989 section 4.10 DNS tree walk
-(at most 8 lookups; names with more than 8 labels are shortened to 7). The nearest valid record wins; a name with
-several DMARC records contributes none. The `np` tag (non-existent subdomains) is not evaluated.
+(at most 8 lookups; names with more than 8 labels are shortened to 7). The walk stops at `psd=n` or
+`psd=y`. The record of the Organizational Domain applies: the one with `psd=n`, else the one directly below a `psd=y`
+name, else the one with the fewest labels. Without one, the `psd=y` record itself applies. A parent name with several
+DMARC records contributes none; several at the domain itself are reported as `dmarc/multiple` and the walk is not made. A domain does not exist when DNS answers NXDOMAIN; only then is `np` used.
 
-**Limitation:** SPF lookup counting does not follow nested `include:` chains.
+**SPF lookup count (RFC 7208 section 4.6.4):** the terms `include`, `a`, `mx`, `ptr`, `exists` and `redirect=` are
+counted, and `include:` and `redirect=` targets are read and counted too. The number is the worst case: a sender that
+matches nothing. Terms after `all` are skipped, and so is `redirect=` when the record has `all`.
+
+- The walk stops after 30 terms, so one record cannot cause unbounded DNS queries. The title then says "At least".
+- More than 10 is a `fail`, even if part of the chain could not be read.
+- 10 or fewer with a part that could not be read is "cannot tell", never a count that looks complete.
+- A void lookup is a name that does not exist or has no records. For `a` it means neither A nor AAAA.
+  A macro or a DNS error on `a`, `mx` or `exists` leaves that term out of the void count.
+- Not counted: the address lookups behind `mx` and `ptr` (RFC 7208 also limits each of those to 10).
 
 ### MTA-STS (RFC 8461)
 
@@ -138,6 +155,7 @@ Fetches `https://<domain>/` (following redirects) and evaluates the final respon
 | `headers/referrer-missing` | `Referrer-Policy` not set | info |
 | `headers/version-disclosed` | Version number in `Server` / `X-Powered-By` | info |
 | `headers/request-error` | HTTPS request failed | error |
+| `headers/http-error` | The final response is an HTTP error (400 or above): headers are not evaluated | info |
 | `headers/response`, `headers/hsts-ok`, `headers/csp-ok`, `headers/nosniff-ok`, `headers/framing-ok`, `headers/referrer-ok` | Informational / passing results | info / pass |
 
 **Limitation:** CSP is checked for presence only; its policy strength is not graded.
@@ -167,6 +185,7 @@ One read-only `GET https://<domain>/.well-known/security.txt` (RFC 9116).
 |---|---|---|
 | `disclosure/ok` | Contact present and Expires in the future | pass |
 | `disclosure/missing` | No file, or the server returned an HTML page instead | info |
+| `disclosure/http-error` | HTTP error other than 404 or 410: the file could not be read | info |
 | `disclosure/no-contact` | No `Contact:` field | warn |
 | `disclosure/no-expires` | No valid `Expires:` field | warn |
 | `disclosure/expired` | `Expires:` is in the past | warn |
@@ -178,3 +197,11 @@ One read-only `GET https://<domain>/.well-known/security.txt` (RFC 9116).
 `secops compare <older.json> <newer.json>` reads two `--json` reports and lists the findings (status warn, fail or error)
 that were fixed, are new, or are still open. A finding is identified by domain, rule id and key. Exit `0`, or `2` when a
 new `fail` or `error` appeared; invalid input exits `1`.
+
+An old finding is listed under "Could not re-check", not "Fixed", when the newer run did not evaluate it: the lookup or
+connection failed, that check or DKIM selector was not part of the run, or the record is now duplicated, invalid or gone.
+When a certificate moves closer to expiry or an SPF or DMARC record is deleted, the new finding replaces the old. Only two reports are compared, so a later run no longer knows
+about it. The findings of a domain that left the list are shown the same way.
+
+GitHub code scanning does its own comparison of SARIF files by rule id. A failed lookup has its own rule id, so an
+earlier alert may be closed there until the next successful run.

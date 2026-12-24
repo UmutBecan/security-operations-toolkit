@@ -40,7 +40,7 @@ export function evaluateCaa(caaRecords) {
 
 // Forward-confirmed reverse DNS for one MX host: its address has a PTR name that resolves back to the same address.
 export async function checkMxReverse(host, { resolve4, reverse }) {
-  const addrs = await safe(() => resolve4(host));
+  const addrs = [...await safe(() => resolve4(host))].sort(); // DNS answers rotate; always look at the same one
   if (addrs.length === 0) return { host, status: 'no-address' };
   const ip = addrs[0];
   const names = await safe(() => reverse(ip));
@@ -70,7 +70,9 @@ export async function checkDns(domain, { deps = {} } = {}) {
     section({ id: 'dns/ns-lookup-error' }, async () => evaluateNs(await safe(() => d.resolveNs(domain)))),
     section({ id: 'dns/caa-lookup-error' }, async () => evaluateCaa(await safe(() => d.resolveCaa(domain)))),
     section({ id: 'dns/mx-lookup-error' }, async () => {
-      const hosts = (await safe(() => d.resolveMx(domain))).map((r) => r.exchange).filter(Boolean).slice(0, MAX_MX_HOSTS);
+      const hosts = [...await safe(() => d.resolveMx(domain))]
+        .sort((a, b) => a.priority - b.priority || a.exchange.localeCompare(b.exchange))
+        .map((r) => r.exchange).filter(Boolean).slice(0, MAX_MX_HOSTS);
       const results = await Promise.all(hosts.map((h) => checkMxReverse(h, d)));
       return results.flatMap((r) => {
         if (r.status === 'ok') return [finding('dns', 'pass', `MX ${r.host} has matching reverse DNS`, { id: 'dns/mx-ptr-ok', key: r.host, detail: `${r.ip} -> ${r.ptr}` })];
