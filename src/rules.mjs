@@ -40,7 +40,10 @@ const R = {
   'spf/softfail': ['note', 'SPF "~all" softfail policy', 'No action needed.'],
   'spf/hardfail': ['note', 'SPF "-all" hardfail policy', 'No action needed.'],
   'spf/lookup-limit': ['error', 'SPF exceeds the DNS lookup limit (RFC 7208 section 4.6.4)', 'Remove unused includes or flatten the record.'],
-  'spf/lookup-count': ['note', 'SPF top-level DNS lookup count', 'Nested includes are not counted.'],
+  'spf/lookup-count': ['note', 'SPF DNS lookup count (RFC 7208 section 4.6.4)', 'Terms reached through include: and redirect= are counted.'],
+  'spf/lookup-unknown': ['warning', 'SPF lookup total cannot be determined', 'Fix the include: or redirect= target that is missing, looping or not answering, then run again.'],
+  'spf/lookup-macro': ['note', 'SPF lookup total cannot be determined: macro in include: or redirect=', 'The target depends on the sender and cannot be resolved from DNS alone.'],
+  'spf/void-lookups': ['warning', 'More than two SPF void lookups (RFC 7208 section 4.6.4)', 'Remove terms that point at names with no records.'],
   'spf/ptr': ['warning', 'SPF "ptr" mechanism is deprecated (RFC 7208 section 5.5)', 'Replace "ptr" with explicit ip4/ip6 or include terms.'],
   'spf/lookup-error': ['error', 'SPF lookup failed', 'The DNS query failed. Re-run; if it persists, check the domain\'s name servers.'],
   // dmarc

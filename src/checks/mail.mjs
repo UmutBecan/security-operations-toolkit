@@ -3,11 +3,13 @@ import { finding } from '../finding.mjs';
 import { parseTags } from '../txt.mjs';
 import { checkMtaSts, evaluateTlsRpt, fetchPolicy as fetchMtaStsPolicy } from './mta-sts.mjs';
 import { dkimNotEvaluated, evaluateDkim } from './dkim.mjs';
+import { isSpfRecord, walkSpf } from './spf.mjs';
 
 export { parseTags };
 
 const NO_DATA = new Set(['ENODATA', 'ENOTFOUND']);
 const SPF_LOOKUP_LIMIT = 10;
+const SPF_VOID_LIMIT = 2;
 
 // TXT records arrive as arrays of <=255 byte chunks; join them per RFC 7208 §3.3.
 export async function lookupTxt(name) {
@@ -40,8 +42,43 @@ export async function lookupAddresses(name) {
   return { a, aaaa };
 }
 
-export function evaluateSpf(txtRecords) {
-  const spf = txtRecords.filter((r) => /^v=spf1(\s|$)/i.test(r.trim()));
+// Findings for the lookup limit from a walkSpf() result.
+function spfLookupFindings(walk) {
+  const total = `${walk.count} DNS-querying term${walk.count === 1 ? '' : 's'}`;
+  const unchecked = walk.unchecked.length > 0 ? `Void lookups not checked for: ${walk.unchecked.join(', ')}.` : undefined;
+  const macros = walk.macros.map((t) => `"${t}" uses a macro: its target depends on the sender, so it was not followed`);
+  const reasons = [...walk.problems, ...macros].join('; ');
+  const out = [];
+  if (walk.count > SPF_LOOKUP_LIMIT) {
+    out.push(finding('spf', 'fail', `${walk.complete ? '' : 'At least '}${total}, counting include: and redirect= (limit ${SPF_LOOKUP_LIMIT})`, {
+      id: 'spf/lookup-limit',
+      detail: reasons || 'A receiver stops with a permanent error past the limit (RFC 7208 section 4.6.4).',
+      remediation: 'Remove unused includes or replace them with ip4/ip6 terms.',
+    }));
+  } else if (!walk.complete) {
+    const title = `Cannot tell the SPF lookup total: at least ${total} (limit ${SPF_LOOKUP_LIMIT})`;
+    out.push(walk.problems.length > 0
+      ? finding('spf', 'warn', title, {
+        id: 'spf/lookup-unknown', detail: reasons, remediation: 'Fix or remove the terms named above, then run the check again.',
+      })
+      : finding('spf', 'info', title, { id: 'spf/lookup-macro', detail: reasons }));
+  } else {
+    out.push(finding('spf', 'info', `${total} in total, counting include: and redirect= (limit ${SPF_LOOKUP_LIMIT})`, {
+      id: 'spf/lookup-count', detail: unchecked,
+    }));
+  }
+  if (walk.voids > SPF_VOID_LIMIT) {
+    out.push(finding('spf', 'warn', `${walk.voids} SPF lookups return no records (RFC 7208 section 4.6.4 limit: ${SPF_VOID_LIMIT})`, {
+      id: 'spf/void-lookups',
+      remediation: 'Remove terms that point at names with no records; receivers may answer with a permanent error.',
+    }));
+  }
+  return out;
+}
+
+// walk: the walkSpf() result for this record. Without it only the top level is counted.
+export function evaluateSpf(txtRecords, walk) {
+  const spf = txtRecords.filter(isSpfRecord);
   if (spf.length === 0) {
     return [finding('spf', 'fail', 'No SPF record found', {
       id: 'spf/missing',
@@ -88,16 +125,18 @@ export function evaluateSpf(txtRecords) {
     }
   }
 
-  // Top-level count only: nested includes are not resolved, so the real total can be higher.
-  const lookups = terms.filter((t) => /^[+\-~?]?(include:|a(:|\/|$)|mx(:|\/|$)|ptr(:|$)|exists:)/i.test(t)
-    || /^redirect=/i.test(t)).length;
-  if (lookups > SPF_LOOKUP_LIMIT) {
-    out.push(finding('spf', 'fail', `${lookups} DNS-querying terms at top level (limit ${SPF_LOOKUP_LIMIT})`, {
-      id: 'spf/lookup-limit',
-      remediation: 'Remove unused includes or flatten the record.',
-    }));
-  } else {
-    out.push(finding('spf', 'info', `${lookups} DNS-querying terms at top level (limit ${SPF_LOOKUP_LIMIT}; nested includes not counted)`, { id: 'spf/lookup-count' }));
+  if (walk) out.push(...spfLookupFindings(walk));
+  else {
+    const lookups = terms.filter((t) => /^[+\-~?]?(include:|a(:|\/|$)|mx(:|\/|$)|ptr(:|$)|exists:)/i.test(t)
+      || /^redirect=/i.test(t)).length;
+    if (lookups > SPF_LOOKUP_LIMIT) {
+      out.push(finding('spf', 'fail', `${lookups} DNS-querying terms at top level (limit ${SPF_LOOKUP_LIMIT})`, {
+        id: 'spf/lookup-limit',
+        remediation: 'Remove unused includes or flatten the record.',
+      }));
+    } else {
+      out.push(finding('spf', 'info', `${lookups} DNS-querying terms at top level (limit ${SPF_LOOKUP_LIMIT}; nested includes not counted)`, { id: 'spf/lookup-count' }));
+    }
   }
 
   if (terms.some((t) => /^[+\-~?]?ptr(:|$)/i.test(t))) {
@@ -306,7 +345,11 @@ export async function checkMail(domain, { dkimSelectors = [], deps = {} } = {}) 
   const auto = dkimSelectors.length === 0 ? providerSelectors(mxHosts, spfRecord) : null;
   const selectors = auto ? auto.selectors : dkimSelectors;
   const parts = await Promise.all([
-    section('spf', async () => evaluateSpf(await d.lookupTxt(domain))),
+    section('spf', async () => {
+      const txt = await d.lookupTxt(domain);
+      const records = txt.filter(isSpfRecord);
+      return evaluateSpf(txt, records.length === 1 ? await walkSpf(domain, records[0], d) : undefined);
+    }),
     section('dmarc', async () => {
       const found = await discoverDmarc(domain, d.lookupTxt);
       return evaluateDmarc(found.records, { inheritedFrom: found.inherited ? found.name : undefined, queried: found.queried });

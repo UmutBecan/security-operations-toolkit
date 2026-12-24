@@ -21,7 +21,11 @@ they never change meaning (see `src/rules.mjs`). Status mapping to SARIF levels:
 | `spf/neutral-all` | `?all` | warn |
 | `spf/no-all` | No `all` and no `redirect=` | warn |
 | `spf/softfail`, `spf/hardfail` | `~all` / `-all` | pass |
-| `spf/lookup-limit` | More than 10 DNS-querying terms at top level | fail |
+| `spf/lookup-limit` | More than 10 DNS-querying terms, counting through `include:` and `redirect=` | fail |
+| `spf/lookup-count` | The total is 10 or fewer | info |
+| `spf/lookup-unknown` | Cannot tell the total: an `include:` or `redirect=` target loops, has no SPF record, has several, or does not answer | warn |
+| `spf/lookup-macro` | Cannot tell the total: a macro in `include:` or `redirect=` | info |
+| `spf/void-lookups` | More than 2 lookups return no records | warn |
 | `spf/ptr` | `ptr` mechanism (deprecated) | warn |
 | `dmarc/missing` | No DMARC record at `_dmarc.<domain>` or, via the RFC 9989 §4.10 tree walk, at a parent | fail |
 | `dmarc/record` | Record found (inherited records are labelled and judged by `sp`, else `p`) | info |
@@ -39,7 +43,16 @@ they never change meaning (see `src/rules.mjs`). Status mapping to SARIF levels:
 (at most 8 lookups; names with more than 8 labels are shortened to 7). The nearest valid record wins; a name with
 several DMARC records contributes none. The `np` tag (non-existent subdomains) is not evaluated.
 
-**Limitation:** SPF lookup counting does not follow nested `include:` chains.
+**SPF lookup count (RFC 7208 section 4.6.4):** the terms `include`, `a`, `mx`, `ptr`, `exists` and `redirect=` are
+counted, and `include:` and `redirect=` targets are read and counted too. The number is the worst case: a sender that
+matches nothing. Terms after `all` are skipped, and so is `redirect=` when the record has `all`.
+
+- The walk stops after 30 terms, so one record cannot cause unbounded DNS queries. The title then says "At least".
+- More than 10 is a `fail`, even if part of the chain could not be read.
+- 10 or fewer with a part that could not be read is "cannot tell", never a count that looks complete.
+- A void lookup is a name that does not exist or has no records. For `a` it means neither A nor AAAA.
+  A macro or a DNS error on `a`, `mx` or `exists` leaves that term out of the void count.
+- Not counted: the address lookups behind `mx` and `ptr` (RFC 7208 also limits each of those to 10).
 
 ### MTA-STS (RFC 8461)
 
