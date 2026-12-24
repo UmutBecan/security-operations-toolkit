@@ -11,7 +11,7 @@ const WALK_CAP = 30;
 const normalize = (name) => name.toLowerCase().replace(/\.$/, '');
 
 export async function walkSpf(domain, record, { lookupTxt, lookupMx, lookupAddresses }) {
-  const walk = { count: 0, voids: 0, capped: false, problems: [], macros: [], unchecked: [] };
+  const walk = { count: 0, voids: 0, capped: false, problems: [], macros: [], unchecked: [], failed: [] };
 
   const visit = async (current, text, path) => {
     const terms = text.trim().split(/\s+/).slice(1);
@@ -60,7 +60,7 @@ export async function walkSpf(domain, record, { lookupTxt, lookupMx, lookupAddre
       } catch (err) {
         const message = `DNS lookup for ${target} failed (${err.code || err.message})`;
         if (follows) walk.problems.push(message);
-        else walk.unchecked.push(message);
+        else { walk.unchecked.push(message); walk.failed.push(target); }
       }
     }
   };

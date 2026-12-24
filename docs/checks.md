@@ -26,6 +26,7 @@ they never change meaning (see `src/rules.mjs`). Status mapping to SARIF levels:
 | `spf/lookup-unknown` | Cannot tell the total: an `include:` or `redirect=` target loops, has no SPF record, has several, or does not answer | warn |
 | `spf/lookup-macro` | Cannot tell the total: a macro in `include:` or `redirect=` | info |
 | `spf/void-lookups` | More than 2 lookups return no records | warn |
+| `spf/void-unknown` | A lookup failed, so the number of void lookups is not known | info |
 | `spf/ptr` | `ptr` mechanism (deprecated) | warn |
 | `dmarc/missing` | No DMARC record at `_dmarc.<domain>` or, via the RFC 9989 §4.10 tree walk, at a parent | fail |
 | `dmarc/record` | Record found (inherited records are labelled and judged by `sp`, or `np` when the subdomain does not exist, else `p`) | info |
@@ -43,8 +44,8 @@ they never change meaning (see `src/rules.mjs`). Status mapping to SARIF levels:
 **DMARC discovery:** `_dmarc.<domain>` first, then the parent names of the RFC 9989 section 4.10 DNS tree walk
 (at most 8 lookups; names with more than 8 labels are shortened to 7). The walk stops at `psd=n` or
 `psd=y`. The record of the Organizational Domain applies: the one with `psd=n`, else the one directly below a `psd=y`
-name, else the one with the fewest labels. Without one, the `psd=y` record itself applies. A name with several DMARC
-records contributes none. A domain does not exist when DNS answers NXDOMAIN; only then is `np` used.
+name, else the one with the fewest labels. Without one, the `psd=y` record itself applies. A parent name with several
+DMARC records contributes none; several at the domain itself are reported as `dmarc/multiple` and the walk is not made. A domain does not exist when DNS answers NXDOMAIN; only then is `np` used.
 
 **SPF lookup count (RFC 7208 section 4.6.4):** the terms `include`, `a`, `mx`, `ptr`, `exists` and `redirect=` are
 counted, and `include:` and `redirect=` targets are read and counted too. The number is the worst case: a sender that
@@ -183,6 +184,7 @@ One read-only `GET https://<domain>/.well-known/security.txt` (RFC 9116).
 |---|---|---|
 | `disclosure/ok` | Contact present and Expires in the future | pass |
 | `disclosure/missing` | No file, or the server returned an HTML page instead | info |
+| `disclosure/http-error` | HTTP error other than 404 or 410: the file could not be read | info |
 | `disclosure/no-contact` | No `Contact:` field | warn |
 | `disclosure/no-expires` | No valid `Expires:` field | warn |
 | `disclosure/expired` | `Expires:` is in the past | warn |
@@ -195,8 +197,9 @@ One read-only `GET https://<domain>/.well-known/security.txt` (RFC 9116).
 that were fixed, are new, or are still open. A finding is identified by domain, rule id and key. Exit `0`, or `2` when a
 new `fail` or `error` appeared; invalid input exits `1`.
 
-An old finding is listed under "Could not re-check", not "Fixed", when the newer run did not look: the lookup or
-connection failed, or that check was not part of the run. Only two reports are compared, so a later run no longer knows
+An old finding is listed under "Could not re-check", not "Fixed", when the newer run did not evaluate it: the lookup or
+connection failed, that check or DKIM selector was not part of the run, or the record is now duplicated or invalid.
+When a certificate moves closer to expiry or an SPF or DMARC record is deleted, the new finding replaces the old. Only two reports are compared, so a later run no longer knows
 about it. All findings of a domain that left the list count as fixed.
 
 GitHub code scanning does its own comparison of SARIF files by rule id. A failed lookup has its own rule id, so an

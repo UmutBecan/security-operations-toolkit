@@ -5,8 +5,6 @@
 
 const OPEN = new Set(['warn', 'fail', 'error']);
 const MAIL_CHECKS = new Set(['mx', 'spf', 'dmarc', 'mta-sts', 'tls-rpt', 'dkim']);
-// MTA-STS findings that come from the TXT record; every other one needs the policy file.
-const MTA_STS_RECORD = new Set(['mta-sts/missing', 'mta-sts/invalid-record', 'mta-sts/policy-unavailable']);
 const EXPIRY = ['tls/expiring', 'tls/expiring-soon', 'tls/expired'];
 
 const group = (check) => (MAIL_CHECKS.has(check) ? 'mail' : check);
@@ -16,35 +14,52 @@ function blocks(error, old) {
   if (error.status !== 'error') return false;
   if (error.check === 'mail') return MAIL_CHECKS.has(old.check);
   if (error.check !== old.check) return false;
+  if (error.key !== undefined && old.key !== undefined) return error.key === old.key;
   // The dns check makes three independent lookups: dns/ns-*, dns/caa-* and dns/mx-*.
   const part = /^dns\/(ns|caa|mx)-lookup-error$/.exec(error.id)?.[1];
   return part ? old.id.startsWith(`dns/${part}-`) : true;
 }
 
+// When the newer run has the finding on the left, it did not evaluate the old findings that match on the right.
+const HIDES = {
+  'spf/multiple': (id) => id.startsWith('spf/') && id !== 'spf/missing',
+  'spf/lookup-unknown': (id) => id === 'spf/lookup-limit' || id === 'spf/void-lookups',
+  'spf/lookup-macro': (id) => id === 'spf/lookup-limit',
+  'spf/void-unknown': (id) => id === 'spf/void-lookups',
+  'dmarc/multiple': (id) => id.startsWith('dmarc/') && id !== 'dmarc/missing',
+  'dmarc/policy-invalid': (id) => id === 'dmarc/policy-none' || id === 'dmarc/test-mode',
+  'mta-sts/invalid-record': (id) => id.startsWith('mta-sts/'),
+  'mta-sts/policy-unavailable': (id) => id.startsWith('mta-sts/') && id !== 'mta-sts/invalid-record',
+  'mta-sts/policy-invalid': (id) => ['mta-sts/mode-testing', 'mta-sts/mx-mismatch', 'mta-sts/max-age-low'].includes(id),
+  'mx/lookup-error': (id) => id === 'mta-sts/mx-mismatch',
+  'disclosure/http-error': (id) => id.startsWith('disclosure/'),
+};
+
 // True when the newer findings of a domain cannot show whether an old finding still exists.
-export function cannotTell(old, findings) {
-  const has = (id) => findings.some((f) => f.id === id);
+function cannotTell(old, findings) {
   // Every check reports at least one finding, so a check without any was not part of the newer run.
   if (findings.length > 0 && !findings.some((f) => group(f.check) === group(old.check))) return true;
   if (findings.some((f) => blocks(f, old))) return true;
-  if (old.id === 'spf/lookup-limit') return has('spf/lookup-unknown') || has('spf/lookup-macro');
-  if (old.check === 'mta-sts') {
-    return (has('mta-sts/policy-unavailable') && !MTA_STS_RECORD.has(old.id))
-      || (old.id === 'mta-sts/mx-mismatch' && has('mx/lookup-error'));
-  }
-  if (old.check === 'dkim') {
-    // Without the MX hosts the provider is unknown, so its default selectors may not have been checked.
-    return has('dkim/not-evaluated')
-      || (has('mx/lookup-error') && !findings.some((f) => f.check === 'dkim' && f.key === old.key));
-  }
-  return false;
+  if (old.status === 'error') return false; // a lookup that failed before and answers now
+  if (findings.some((f) => HIDES[f.id]?.(old.id))) return true;
+  // Every selector that is checked reports at least one finding, so this one was not checked.
+  return old.check === 'dkim' && findings.length > 0 && !findings.some((f) => f.check === 'dkim' && f.key === old.key);
 }
 
-// A certificate that moved closer to its expiry date was not fixed; the newer finding replaces the old one.
-const superseded = (old, findings) => {
+// The newer finding replaces the old one: a certificate moved closer to its expiry date, or the record is gone.
+function superseded(old, findings) {
   const i = EXPIRY.indexOf(old.id);
-  return i >= 0 && findings.some((f) => EXPIRY.indexOf(f.id) > i);
-};
+  if (i >= 0) return findings.some((f) => EXPIRY.indexOf(f.id) > i);
+  return ['spf', 'dmarc'].includes(old.check) && old.status !== 'error' && old.id !== `${old.check}/missing`
+    && findings.some((f) => f.id === `${old.check}/missing`);
+}
+
+// True when the user or the domain moved to other DKIM selectors, as opposed to a lookup that failed to find them.
+export function selectorDropped(old, findings) {
+  return old.check === 'dkim' && findings.some((f) => f.check === 'dkim' && f.key !== undefined)
+    && !findings.some((f) => f.check === 'dkim' && f.key === old.key)
+    && !findings.some((f) => f.status === 'error' && MAIL_CHECKS.has(f.check));
+}
 
 export function indexReport(report) {
   const domains = Array.isArray(report?.domains) ? report.domains : (report?.domain ? [report] : null);
@@ -61,12 +76,14 @@ export function indexReport(report) {
   return { map, findings, checkedAt: report.checkedAt };
 }
 
-export function compareReports(oldReport, newReport) {
+// evaluated: domain -> all findings of the newer run, for a caller that passes a report with only some of them.
+export function compareReports(oldReport, newReport, evaluated) {
   const a = indexReport(oldReport);
   const b = indexReport(newReport);
-  const seen = (f) => b.findings.get(f.domain) ?? [];
+  const all = evaluated ?? b.findings;
+  const seen = (f) => all.get(f.domain) ?? [];
   const gone = [...a.map].filter(([k]) => !b.map.has(k)).map(([, v]) => v).filter((f) => !superseded(f, seen(f)));
-  const notChecked = gone.filter((f) => b.findings.has(f.domain) && cannotTell(f, seen(f)));
+  const notChecked = gone.filter((f) => all.has(f.domain) && cannotTell(f, seen(f)));
   const fixed = gone.filter((f) => !notChecked.includes(f));
   const added = [...b.map].filter(([k]) => !a.map.has(k)).map(([, v]) => v);
   const open = [...b.map].filter(([k]) => a.map.has(k)).map(([, v]) => v);

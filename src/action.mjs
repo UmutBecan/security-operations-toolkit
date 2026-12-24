@@ -1,7 +1,7 @@
 // Logic of the GitHub Action (action.yml): check domains, compare failures with the previous run, write a job
 // summary, and keep one issue up to date. The GitHub API, the checks and file access are injectable.
 import { run } from './cli.mjs';
-import { cannotTell, compareReports } from './compare.mjs';
+import { compareReports, selectorDropped } from './compare.mjs';
 import { mdEscape } from './markdown.mjs';
 
 const STATE_FILE = 'state.json';
@@ -20,9 +20,9 @@ export function diffState(previous, current) {
   const before = failures(previous);
   // A domain that left the list was not fixed.
   before.domains = before.domains.filter((d) => listed.has(d.domain));
-  const diff = compareReports(before, failures(current));
-  const held = diff.fixed.filter((f) => cannotTell(f, listed.get(f.domain)));
-  const fixed = diff.fixed.filter((f) => !held.includes(f));
+  const diff = compareReports(before, failures(current), listed);
+  // A DKIM selector that is no longer checked is treated like a domain that left the list.
+  const held = diff.notChecked.filter((f) => !selectorDropped(f, listed.get(f.domain)));
   const state = {
     checkedAt: current.checkedAt,
     domains: current.domains.map((d) => ({
@@ -31,7 +31,7 @@ export function diffState(previous, current) {
     })),
   };
   const unchecked = current.domains.flatMap((d) => d.findings.filter((f) => f.status === 'error').map((f) => ({ domain: d.domain, ...f })));
-  return { newSerious: diff.new, fixed, open: [...diff.new, ...diff.stillOpen, ...held], unchecked, state };
+  return { newSerious: diff.new, fixed: diff.fixed, open: [...diff.new, ...diff.stillOpen, ...held], unchecked, state };
 }
 
 // Finding titles can carry text from DNS or HTTP. Escape markdown, and stop mentions, issue links and URLs.

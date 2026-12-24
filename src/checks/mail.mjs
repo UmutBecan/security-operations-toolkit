@@ -84,6 +84,10 @@ function spfLookupFindings(walk) {
       id: 'spf/void-lookups',
       remediation: 'Remove terms that point at names with no records; receivers may answer with a permanent error.',
     }));
+  } else if (walk.failed.length > 0) {
+    out.push(finding('spf', 'info', 'Cannot tell the number of void lookups: some DNS lookups failed', {
+      id: 'spf/void-unknown', detail: walk.failed.join(', '),
+    }));
   }
   return out;
 }
@@ -160,7 +164,9 @@ export function evaluateSpf(txtRecords, walk) {
   return out;
 }
 
-const isDmarcRecord = (r) => /^v=DMARC1\s*(;|$)/i.test(r.trim());
+// The version value is case-sensitive; a record with another value is ignored (RFC 9989 section 4.7).
+const isDmarcRecord = (r) => /^[vV]\s*=\s*DMARC1\s*(;|$)/.test(r.trim());
+const isMiscased = (r) => !isDmarcRecord(r) && /^v\s*=\s*DMARC1\s*(;|$)/i.test(r.trim());
 
 // Names (after "_dmarc.") visited by the RFC 9989 section 4.10 DNS Tree Walk when the Author Domain itself
 // publishes no policy: the immediate parent (or, above 8 labels, the name shortened to 7 labels), then each
@@ -176,17 +182,24 @@ export function treeWalkTargets(domain) {
 
 // RFC 9989 section 4.10.1 policy discovery. `lookup` is injectable so the walk is testable offline.
 // The Author Domain's own record wins. Otherwise the record of the Organizational Domain applies, or else the one of
-// the Public Suffix Domain (psd=y). A target with several DMARC records yields none (discarded, steps 2 and 6).
+// the Public Suffix Domain (psd=y). A parent with several DMARC records yields none (discarded, steps 2 and 6).
+// Several records at the Author Domain itself are returned, to report the mistake; the inherited policy is not read.
 export async function discoverDmarc(domain, lookup = lookupTxt) {
-  const queried = [`_dmarc.${domain}`];
-  const own = (await lookup(queried[0])).filter(isDmarcRecord);
-  if (own.length > 0) return { records: own, name: domain, inherited: false, queried };
-  const inherit = (hit) => ({ records: [hit.record], name: hit.target, inherited: true, queried });
-  let last = null; // the valid record with the fewest labels so far
-  for (const target of treeWalkTargets(domain)) {
+  const queried = [];
+  const miscased = []; // names whose record receivers ignore because of its letter case
+  const ask = async (target) => {
     const name = `_dmarc.${target}`;
     queried.push(name);
-    const found = (await lookup(name)).filter(isDmarcRecord);
+    const txt = await lookup(name);
+    if (txt.some(isMiscased)) miscased.push(name);
+    return txt.filter(isDmarcRecord);
+  };
+  const own = await ask(domain);
+  if (own.length > 0) return { records: own, name: domain, inherited: false, queried, miscased };
+  const inherit = (hit) => ({ records: [hit.record], name: hit.target, inherited: true, queried, miscased });
+  let last = null; // the valid record with the fewest labels so far
+  for (const target of treeWalkTargets(domain)) {
+    const found = await ask(target);
     if (found.length !== 1) continue;
     const hit = { target, record: found[0] };
     const psd = (parseTags(hit.record).psd || '').toLowerCase();
@@ -198,7 +211,7 @@ export async function discoverDmarc(domain, lookup = lookupTxt) {
     }
     last = hit;
   }
-  return last ? inherit(last) : { records: [], name: null, inherited: false, queried };
+  return last ? inherit(last) : { records: [], name: null, inherited: false, queried, miscased };
 }
 
 const POLICIES = new Set(['none', 'quarantine', 'reject']);
@@ -208,7 +221,7 @@ const hasReportUri = (rua) => (rua || '').split(',').map((u) => u.trim())
   .some((u) => (/^mailto:/i.test(u) ? /^mailto:[^\s@]+@[^\s@]+$/i.test(u) : /^[a-z][a-z0-9+.-]*:[^\s]+$/i.test(u)));
 
 // exists: false when the domain is known not to exist, so that an inherited "np" applies.
-export function evaluateDmarc(txtRecords, { inheritedFrom, queried, exists = true } = {}) {
+export function evaluateDmarc(txtRecords, { inheritedFrom, queried, miscased = [], exists = true } = {}) {
   const dmarc = txtRecords.filter(isDmarcRecord);
   if (dmarc.length === 0) {
     const scope = queried && queried.length > 0
@@ -216,7 +229,7 @@ export function evaluateDmarc(txtRecords, { inheritedFrom, queried, exists = tru
       : 'Only _dmarc.<domain> was queried; parent-domain policy was not checked.';
     return [finding('dmarc', 'fail', 'No DMARC record found', {
       id: 'dmarc/missing',
-      detail: scope,
+      detail: miscased.length > 0 ? `${scope} Ignored: the record at ${miscased.join(', ')}, because its version is not exactly "DMARC1".` : scope,
       remediation: 'Publish a TXT record at _dmarc.<domain>, starting with "v=DMARC1; p=none; rua=mailto:..." and tighten to quarantine/reject after reviewing reports.',
     })];
   }
@@ -370,9 +383,9 @@ export async function checkMail(domain, { dkimSelectors = [], deps = {} } = {}) 
     lookupTxt, lookupMx, lookupAddresses, domainExists, fetchPolicy: fetchMtaStsPolicy, ...deps,
   };
   let mxHosts = [];
-  const section = async (check, fn) => {
+  const section = async (check, fn, key) => {
     try { return await fn(); } catch (err) {
-      return [finding(check, 'error', `DNS lookup failed (${err.code || err.message})`, { id: `${check}/lookup-error` })];
+      return [finding(check, 'error', `DNS lookup failed (${err.code || err.message})`, { id: `${check}/lookup-error`, key })];
     }
   };
   const mx = await section('mx', async () => {
@@ -399,6 +412,7 @@ export async function checkMail(domain, { dkimSelectors = [], deps = {} } = {}) 
       return evaluateDmarc(found.records, {
         inheritedFrom: found.inherited ? found.name : undefined,
         queried: found.queried,
+        miscased: found.miscased,
         exists: needsExists ? await d.domainExists(domain) : true,
       });
     }),
@@ -406,7 +420,7 @@ export async function checkMail(domain, { dkimSelectors = [], deps = {} } = {}) 
     section('tls-rpt', async () => evaluateTlsRpt(await d.lookupTxt(`_smtp._tls.${domain}`))),
     selectors.length === 0
       ? [dkimNotEvaluated()]
-      : Promise.all(selectors.map((sel) => section('dkim', async () => evaluateDkim(sel, domain, await d.lookupTxt(`${sel}._domainkey.${domain}`)))))
+      : Promise.all(selectors.map((sel) => section('dkim', async () => evaluateDkim(sel, domain, await d.lookupTxt(`${sel}._domainkey.${domain}`)), sel)))
         .then((r) => (auto
           ? [finding('dkim', 'info', `Mail is hosted at ${auto.provider} (seen in ${auto.via.join(' and ')}); checked its default DKIM selector(s): ${auto.selectors.join(', ')}`, {
             id: 'dkim/provider-selectors',

@@ -36,7 +36,7 @@ out a domain list.
 - A fixed failure updates an open issue. It does not create one, and it leaves a closed one alone.
 - If nothing changed, the issue is not touched. The action never closes it.
 - On the first run every failure is new.
-- A domain you remove from the list is not reported as fixed.
+- A domain you remove from the list is not reported as fixed. The same goes for a DKIM selector that is no longer checked.
 
 The job summary is written whenever the checks ran, also when the issue cannot be written. The job does not fail
 because of findings.

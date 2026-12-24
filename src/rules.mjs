@@ -24,6 +24,7 @@ const R = {
   // disclosure
   'disclosure/ok': ['note', 'security.txt present and current', 'No action needed.'],
   'disclosure/missing': ['note', 'No security.txt', 'Publish /.well-known/security.txt with Contact and Expires (RFC 9116).'],
+  'disclosure/http-error': ['note', 'security.txt could not be read', 'The server answered with an HTTP error other than 404 or 410, so the file was not evaluated.'],
   'disclosure/no-contact': ['warning', 'security.txt has no Contact field', 'Add at least one Contact line.'],
   'disclosure/no-expires': ['warning', 'security.txt has no valid Expires field', 'Add Expires with a date within the next year.'],
   'disclosure/expired': ['warning', 'security.txt has expired', 'Review the contact details and publish a new Expires date.'],
@@ -44,6 +45,7 @@ const R = {
   'spf/lookup-unknown': ['warning', 'SPF lookup total cannot be determined', 'Fix the include: or redirect= target that is missing, looping or not answering, then run again.'],
   'spf/lookup-macro': ['note', 'SPF lookup total cannot be determined: macro in include: or redirect=', 'The target depends on the sender and cannot be resolved from DNS alone.'],
   'spf/void-lookups': ['warning', 'More than two SPF void lookups (RFC 7208 section 4.6.4)', 'Remove terms that point at names with no records.'],
+  'spf/void-unknown': ['note', 'Number of SPF void lookups cannot be told', 'Some lookups failed. Re-run; if it persists, check the name servers of the names listed.'],
   'spf/ptr': ['warning', 'SPF "ptr" mechanism is deprecated (RFC 7208 section 5.5)', 'Replace "ptr" with explicit ip4/ip6 or include terms.'],
   'spf/lookup-error': ['error', 'SPF lookup failed', 'The DNS query failed. Re-run; if it persists, check the domain\'s name servers.'],
   // dmarc
