@@ -1,8 +1,10 @@
 # Copy this file to .github/workflows/weekly-watch.yml in YOUR repository and put your domains in domains.txt.
 # Weekly check of the domains. One issue is opened or updated when a failure appears or is fixed.
 #
-# NOT READY TO COPY AS IS: no release contains this action yet. Replace the 40 zeros below with the full commit
-# SHA of the first release of the toolkit that has action.yml.
+# The action has unit tests but has not been run on GitHub yet. Start it once by hand (Run workflow) and look at the
+# job summary before you rely on the schedule.
+#
+# The pin is the main branch commit from just before the v1.4.0 release. The action code is the same.
 #
 # Use a private repository: the issue, the job summary and the saved result show what is wrong with your domains.
 # Only check domains you own or are authorized to assess.
@@ -29,6 +31,6 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: UmutBecan/security-operations-toolkit@0000000000000000000000000000000000000000 # v0
+      - uses: UmutBecan/security-operations-toolkit@d51c53a748a9b6b10d99398d9d82b92c1641f4e1 # v1.4.0
         with:
           file: domains.txt

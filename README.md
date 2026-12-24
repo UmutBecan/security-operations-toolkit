@@ -13,9 +13,15 @@ Node.js 20 or later. No install, no dependencies.
 npx github:UmutBecan/security-operations-toolkit yourdomain.com
 ```
 
+That address needs Git on your computer. Without Git, npm stops with `spawn git ENOENT`; use the release archive:
+
+```bash
+npx https://github.com/UmutBecan/security-operations-toolkit/archive/refs/tags/v1.4.0.tar.gz yourdomain.com
+```
+
 Only check domains you own or are allowed to assess.
 
-The package is not on npm. The npm name `secops` belongs to someone else, so always use the `github:` address above.
+The package is not on npm. The npm name `secops` belongs to someone else, so always use one of the addresses above.
 
 ## What you get
 
@@ -55,7 +61,7 @@ jobs:
           domains: example.com example.org
 ```
 
-Add a schedule. The action compares each run with the last one and keeps one issue: it changes only when a failure appears or is fixed. No release contains the action yet, and it has not been run on GitHub. Use a private repository. Details: [docs/action.md](docs/action.md).
+Add a schedule. The action compares each run with the last one and keeps one issue: it changes only when a failure appears or is fixed. The action has unit tests but has not been run on GitHub yet. Use a private repository. Details: [docs/action.md](docs/action.md).
 
 ## Other tools
 
