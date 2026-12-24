@@ -162,7 +162,7 @@ test('readiness: an SPF record over the lookup limit is not reported as OK', () 
   const item = (ids) => bulkSenderReadiness(ids.map((id) => ({ check: 'spf', id }))).items[0];
   assert.equal(item(['spf/record', 'spf/lookup-limit']).ok, false);
   assert.equal(item(['spf/record', 'spf/lookup-unknown']).ok, null);
-  assert.equal(item(['spf/record', 'spf/lookup-macro']).ok, true);
+  assert.equal(item(['spf/record', 'spf/lookup-macro']).ok, null);
 });
 
 test('SPF walk rule ids are catalogued', () => {

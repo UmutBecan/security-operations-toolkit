@@ -34,7 +34,9 @@ node bin/secops.mjs --help
 
 ## Text report
 
-The first lines give the verdict (`ACTION REQUIRED`, `REVIEW` or `OK`) and up to five problems, failures first.
+The first lines give the verdict (`ACTION REQUIRED`, `REVIEW`, `CANNOT TELL` or `OK`) and up to five problems,
+failures first. `CANNOT TELL` means nothing failed or warned, but a macro hides the SPF lookup total. It does not
+change the exit code.
 Every finding follows below with its detail and remediation.
 
 The mail check also answers "bulk-sender readiness": `READY`, `NOT READY` or `CANNOT TELL`. Google, Yahoo and

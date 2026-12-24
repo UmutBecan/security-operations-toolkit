@@ -19,7 +19,14 @@ function verdictLines(items, scope = '') {
   const c = summarize(items.map((i) => i.finding));
   const open = items.filter((i) => i.finding.status in URGENCY)
     .sort((a, b) => URGENCY[a.finding.status] - URGENCY[b.finding.status]);
-  if (open.length === 0) return [`Verdict: OK. ${scope}No failures or warnings in the checks that ran.`];
+  if (open.length === 0) {
+    const clean = 'No failures or warnings in the checks that ran.';
+    // A macro is only an info finding, but the total it hides must not read as OK.
+    const macro = items.filter((i) => i.finding.id === 'spf/lookup-macro');
+    if (macro.length === 0) return [`Verdict: OK. ${scope}${clean}`];
+    const where = macro[0].domain ? ` for ${macro.map((i) => i.domain).join(', ')}` : '';
+    return [`Verdict: CANNOT TELL. ${scope}SPF lookup total cannot be told${where} (macro). ${clean}`];
+  }
   const counts = [
     c.fail && `${c.fail} failed`,
     c.error && `${c.error} could not be checked`,

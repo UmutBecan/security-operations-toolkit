@@ -13,7 +13,7 @@ function spfItem(set) {
   if (set.has('spf/plus-all')) return { name: 'SPF', ok: false, note: 'ends with +all, which allows anyone' };
   if (set.has('spf/lookup-error')) return { name: 'SPF', ok: null, note: 'DNS lookup failed' };
   if (set.has('spf/lookup-limit')) return { name: 'SPF', ok: false, note: 'more than 10 DNS lookups (permanent error)' };
-  if (set.has('spf/lookup-unknown')) return { name: 'SPF', ok: null, note: 'record present, lookup total cannot be told' };
+  if (set.has('spf/lookup-unknown') || set.has('spf/lookup-macro')) return { name: 'SPF', ok: null, note: 'record present, lookup total cannot be told' };
   if (set.has('spf/record')) return { name: 'SPF', ok: true, note: 'record present' };
   return { name: 'SPF', ok: null, note: 'not evaluated' };
 }
