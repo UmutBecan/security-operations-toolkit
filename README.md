@@ -5,6 +5,8 @@
 It checks a domain from the outside: email authentication (SPF, DMARC, MTA-STS, TLS-RPT, DKIM), the TLS certificate, HTTP security headers, name servers, CAA and `security.txt`.
 It only reads public data, needs no password, and gives a reason for every problem it reports.
 
+**Mail landing in spam?** Run `npx github:UmutBecan/security-operations-toolkit mail yourdomain.com`. It checks the SPF and DMARC records, checks DKIM where the selector is known, and gives a fix for the problems it reports. It does not check message content, sending reputation or complaint rate, so clean records do not guarantee the inbox. No terminal? [korantix.io](https://korantix.io), my own service, scans a domain in the browser, free and without sign-up.
+
 ## Run it
 
 Node.js 20 or later. No install, no dependencies.
@@ -50,18 +52,9 @@ Exit code: `0` no failures, `1` wrong arguments, `2` at least one failure or a c
 
 ## Watch domains with GitHub Actions
 
-```yaml
-permissions: { contents: read, issues: write, actions: read }
-jobs:
-  watch:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: UmutBecan/security-operations-toolkit@<commit-sha>
-        with:
-          domains: example.com example.org
-```
+Copy [weekly-watch.yml](examples/github-actions/weekly-watch.yml) to `.github/workflows/` in a private repository and add a `domains.txt` file with one domain per line.
 
-Add a schedule. The action compares each run with the last one and keeps one issue: it changes only when a failure appears or is fixed. The action has unit tests but has not been run on GitHub yet. Use a private repository. Details: [docs/action.md](docs/action.md).
+It runs every Monday, or when you start it by hand. The action compares each run with the last one and keeps one issue: it changes only when a failure appears or is fixed. The action has unit tests but has not been run on GitHub yet. Details: [docs/action.md](docs/action.md).
 
 ## Other tools
 
